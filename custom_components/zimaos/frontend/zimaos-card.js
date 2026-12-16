@@ -15,7 +15,7 @@
 const DOMAIN = "zimaos";
 const CARD_TAG = "zimaos-card";
 const EDITOR_TAG = "zimaos-card-editor";
-const CARD_VERSION = "2.0.1";
+const CARD_VERSION = "2.0.2";
 
 const DEFAULT_CONFIG = {
   type: `custom:${CARD_TAG}`,
@@ -923,9 +923,9 @@ const CARD_CSS = `
   }
   .flow-card.down { background: var(--md-sys-color-primary-container); }
   .flow-card.up { background: var(--md-sys-color-tertiary-container); }
-  .flow-head { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
-  .flow-lbl { font-size: 11.5px; font-weight: 700; color: var(--md-sys-color-on-surface-variant); display: inline-flex; align-items: center; gap: 4px; }
-  .flow-peak { font-size: 10.5px; font-weight: 700; color: var(--md-sys-color-on-surface-variant); }
+  .flow-head { display: flex; align-items: baseline; justify-content: space-between; gap: 4px; white-space: nowrap; }
+  .flow-lbl { font-size: 11px; font-weight: 700; color: var(--md-sys-color-on-surface-variant); display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; }
+  .flow-peak { font-size: 10px; font-weight: 700; color: var(--md-sys-color-on-surface-variant); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .flow-val { font-size: 22px; font-weight: 800; line-height: 1.1; letter-spacing: -0.025em; color: var(--md-sys-color-on-surface); }
   .flow-unit { font-size: 11.5px; font-weight: 700; color: var(--md-sys-color-on-surface-variant); margin-left: 4px; }
   .spark { width: 100%; height: 38px; display: block; margin-top: 2px; }
@@ -1795,12 +1795,12 @@ class ZimaOSCard extends HTMLElement {
         </div>
         <div class="traffic-grid">
           <div class="flow-card down">
-            <div class="flow-head"><span class="flow-lbl">${_uiIconSvg("down")} Download</span><span class="flow-peak">Puncak: ${this._peakDown.toFixed(1)}</span></div>
+            <div class="flow-head"><span class="flow-lbl">${_uiIconSvg("down")} Download</span><span class="flow-peak">Maks ${this._peakDown.toFixed(1)}</span></div>
             <div class="flow-val">${downVal !== null ? downVal.toFixed(2) : "--"}<span class="flow-unit">Mbit/s</span></div>
             ${_smoothSparkSvg(this._downHistory, "var(--md-sys-color-primary)", "zmDownGrad")}
           </div>
           <div class="flow-card up">
-            <div class="flow-head"><span class="flow-lbl">${_uiIconSvg("up")} Upload</span><span class="flow-peak">Puncak: ${this._peakUp.toFixed(1)}</span></div>
+            <div class="flow-head"><span class="flow-lbl">${_uiIconSvg("up")} Upload</span><span class="flow-peak">Maks ${this._peakUp.toFixed(1)}</span></div>
             <div class="flow-val">${upVal !== null ? upVal.toFixed(2) : "--"}<span class="flow-unit">Mbit/s</span></div>
             ${_smoothSparkSvg(this._upHistory, "var(--md-sys-color-tertiary)", "zmUpGrad")}
           </div>
@@ -2468,22 +2468,58 @@ class ZimaOSCard extends HTMLElement {
   }
 }
 
+function _cleanDeviceLabel(rawName, fallbackModel = "ZimaOS NAS") {
+  const raw = String(rawName || "").trim();
+  if (!raw) return fallbackModel;
+  const hostMatch = raw.match(/(\s*\([^)]+\))\s*$/);
+  const hostSuffix = hostMatch ? hostMatch[1].trimStart() : "";
+  const base = hostMatch ? raw.slice(0, hostMatch.index).trim() : raw;
+  const low = base.toLowerCase();
+  const dirty = (
+    !base
+    || /[\r\n]/.test(base)
+    || low.includes("cat:")
+    || low.includes("no such file")
+    || low.includes("/proc/")
+    || low.includes("/sys/")
+    || low.includes("permission denied")
+    || low.includes("command not found")
+  );
+  if (dirty) {
+    const fb = String(fallbackModel || "ZimaOS NAS").trim() || "ZimaOS NAS";
+    return hostSuffix ? `${fb} ${hostSuffix}` : fb;
+  }
+  return raw;
+}
+
 class ZimaOSCardEditor extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
     this._config = { ...DEFAULT_CONFIG };
     this._hass = null;
+    this._built = false;
+    this._devicesFp = null;
+    this._titleTimer = null;
+  }
+
+  disconnectedCallback() {
+    if (this._titleTimer) {
+      clearTimeout(this._titleTimer);
+      this._titleTimer = null;
+    }
   }
 
   setConfig(config) {
     this._config = { ...DEFAULT_CONFIG, ...(config || {}) };
-    this._render();
+    this._ensureShell();
+    this._sync();
   }
 
   set hass(hass) {
     this._hass = hass;
-    this._render();
+    this._ensureShell();
+    this._sync();
   }
 
   _emit(updated) {
@@ -2501,16 +2537,29 @@ class ZimaOSCardEditor extends HTMLElement {
       for (const dev of Object.values(this._hass.devices)) {
         const ids = dev.identifiers || [];
         if (ids.some((pair) => Array.isArray(pair) && pair[0] === DOMAIN) && !dev.via_device_id) {
-          list.push({ id: dev.id, name: dev.name || dev.model || dev.id });
+          const cleanModel = _cleanDeviceLabel(dev.model || "", "ZimaOS NAS").replace(/\s*\([^)]+\)\s*$/, "") || "ZimaOS NAS";
+          list.push({
+            id: dev.id,
+            name: _cleanDeviceLabel(dev.name || dev.model || dev.id, cleanModel),
+          });
         }
       }
     }
     return list;
   }
 
-  _render() {
-    const c = this._config;
-    const devs = this._devices();
+  _ensureShell() {
+    if (this._built) return;
+    this._built = true;
+    const toggleDefs = [
+      ["animations", "Animasi Spring M3"],
+      ["show_resources", "Gauge CPU, RAM & Storage"],
+      ["show_network", "Traffic Jaringan Live"],
+      ["show_storage", "Visual Drive Bay & Storage"],
+      ["show_apps", "Daftar & Kontrol Aplikasi"],
+      ["compact", "Mode Ringkas (Compact)"],
+    ];
+
     this.shadowRoot.innerHTML = `
       <style>
         :host {
@@ -2587,65 +2636,70 @@ class ZimaOSCardEditor extends HTMLElement {
       <div class="ed">
         <div class="ed-field">
           <label for="ed-title">Judul Card (Opsional)</label>
-          <input id="ed-title" type="text" value="${_esc(c.title || "")}" placeholder="Otomatis dari perangkat ZimaOS" />
+          <input id="ed-title" type="text" placeholder="Otomatis dari perangkat ZimaOS" />
         </div>
         <div class="ed-field">
           <label for="ed-dev">Perangkat NAS ZimaOS</label>
           <select id="ed-dev">
             <option value="">Otomatis (ZimaOS Pertama)</option>
-            ${devs.map((d) => `<option value="${_esc(d.id)}" ${c.device_id === d.id ? "selected" : ""}>${_esc(d.name)}</option>`).join("")}
           </select>
         </div>
         <div class="grid-2">
           <div class="ed-field">
             <label for="ed-layout">Mode Tampilan</label>
             <select id="ed-layout">
-              <option value="tabbed" ${c.layout !== "stacked" ? "selected" : ""}>Tabbed</option>
-              <option value="stacked" ${c.layout === "stacked" ? "selected" : ""}>Stacked</option>
+              <option value="tabbed">Tabbed</option>
+              <option value="stacked">Stacked</option>
             </select>
           </div>
           <div class="ed-field">
             <label for="ed-tab">Tab Awal</label>
             <select id="ed-tab">
-              <option value="overview" ${c.default_tab === "overview" ? "selected" : ""}>Ringkasan</option>
-              <option value="apps" ${c.default_tab === "apps" ? "selected" : ""}>Aplikasi</option>
-              <option value="storage" ${c.default_tab === "storage" ? "selected" : ""}>Storage</option>
-              <option value="system" ${c.default_tab === "system" ? "selected" : ""}>Sistem</option>
+              <option value="overview">Ringkasan</option>
+              <option value="apps">Aplikasi</option>
+              <option value="storage">Storage</option>
+              <option value="system">Sistem</option>
             </select>
           </div>
         </div>
         <div class="ed-field">
           <label for="ed-max">Maksimal Aplikasi Ditampilkan</label>
-          <input id="ed-max" type="number" min="1" max="60" value="${Number(c.max_apps || 12)}" />
+          <input id="ed-max" type="number" min="1" max="60" />
         </div>
         <div class="ed-sec-lbl">Opsi Tampilan & Animasi M3</div>
         <div class="checks">
-          ${[
-            ["animations", "Animasi Spring M3"],
-            ["show_resources", "Gauge CPU, RAM & Storage"],
-            ["show_network", "Traffic Jaringan Live"],
-            ["show_storage", "Visual Drive Bay & Storage"],
-            ["show_apps", "Daftar & Kontrol Aplikasi"],
-            ["compact", "Mode Ringkas (Compact)"],
-          ].map(([k, lbl]) => {
-            const checked = k === "compact" ? Boolean(c[k]) : (c[k] !== false);
-            return `
-              <label class="chk ${checked ? "is-checked" : ""}">
-                <span>${lbl}</span>
-                <input type="checkbox" data-key="${k}" ${checked ? "checked" : ""} />
-                <span class="ed-sw-track">
-                  <span class="ed-sw-thumb">${checked ? '<svg width="12" height="12" viewBox="0 0 24 24"><path d="M9.55 17.65 4.9 13l1.4-1.4 3.25 3.25 7.45-7.45 1.4 1.4-8.85 8.85Z" fill="currentColor"/></svg>' : ""}</span>
-                </span>
-              </label>
-            `;
-          }).join("")}
+          ${toggleDefs.map(([k, lbl]) => `
+            <label class="chk" id="chk-row-${k}">
+              <span>${lbl}</span>
+              <input id="chk-inp-${k}" type="checkbox" data-key="${k}" />
+              <span class="ed-sw-track">
+                <span class="ed-sw-thumb" id="chk-thumb-${k}"></span>
+              </span>
+            </label>
+          `).join("")}
         </div>
       </div>
     `;
 
     const root = this.shadowRoot;
-    root.getElementById("ed-title").addEventListener("change", (e) => {
-      this._emit({ ...this._config, title: e.target.value });
+    const titleEl = root.getElementById("ed-title");
+    titleEl.addEventListener("input", () => {
+      if (this._titleTimer) clearTimeout(this._titleTimer);
+      this._titleTimer = setTimeout(() => {
+        this._titleTimer = null;
+        if ((this._config.title || "") !== titleEl.value) {
+          this._emit({ ...this._config, title: titleEl.value });
+        }
+      }, 200);
+    });
+    titleEl.addEventListener("change", (e) => {
+      if (this._titleTimer) {
+        clearTimeout(this._titleTimer);
+        this._titleTimer = null;
+      }
+      if ((this._config.title || "") !== e.target.value) {
+        this._emit({ ...this._config, title: e.target.value });
+      }
     });
     root.getElementById("ed-dev").addEventListener("change", (e) => {
       this._emit({ ...this._config, device_id: e.target.value });
@@ -2663,8 +2717,67 @@ class ZimaOSCardEditor extends HTMLElement {
       el.addEventListener("change", (e) => {
         const key = e.target.dataset.key;
         this._emit({ ...this._config, [key]: Boolean(e.target.checked) });
+        this._sync();
       });
     });
+  }
+
+  _sync() {
+    const root = this.shadowRoot;
+    if (!root || !this._built) return;
+    const c = this._config || DEFAULT_CONFIG;
+    const active = root.activeElement || null;
+
+    const titleEl = root.getElementById("ed-title");
+    if (titleEl && active !== titleEl) {
+      const nextTitle = c.title || "";
+      if (titleEl.value !== nextTitle) titleEl.value = nextTitle;
+    }
+
+    const devEl = root.getElementById("ed-dev");
+    if (devEl) {
+      const devs = this._devices();
+      const devsFp = JSON.stringify(devs);
+      if (devsFp !== this._devicesFp && active !== devEl) {
+        this._devicesFp = devsFp;
+        devEl.innerHTML = `<option value="">Otomatis (ZimaOS Pertama)</option>${
+          devs.map((d) => `<option value="${_esc(d.id)}" ${c.device_id === d.id ? "selected" : ""}>${_esc(d.name)}</option>`).join("")
+        }`;
+      }
+      const nextDev = c.device_id || "";
+      if (active !== devEl && devEl.value !== nextDev) devEl.value = nextDev;
+    }
+
+    const layoutEl = root.getElementById("ed-layout");
+    if (layoutEl && active !== layoutEl) {
+      const nextLayout = c.layout === "stacked" ? "stacked" : "tabbed";
+      if (layoutEl.value !== nextLayout) layoutEl.value = nextLayout;
+    }
+
+    const tabEl = root.getElementById("ed-tab");
+    if (tabEl && active !== tabEl) {
+      const nextTab = c.default_tab || "overview";
+      if (tabEl.value !== nextTab) tabEl.value = nextTab;
+    }
+
+    const maxEl = root.getElementById("ed-max");
+    if (maxEl && active !== maxEl) {
+      const nextMax = String(Math.max(1, Number(c.max_apps || 12)));
+      if (maxEl.value !== nextMax) maxEl.value = nextMax;
+    }
+
+    const checkSvg = '<svg width="12" height="12" viewBox="0 0 24 24"><path d="M9.55 17.65 4.9 13l1.4-1.4 3.25 3.25 7.45-7.45 1.4 1.4-8.85 8.85Z" fill="currentColor"/></svg>';
+    for (const k of ["animations", "show_resources", "show_network", "show_storage", "show_apps", "compact"]) {
+      const checked = k === "compact" ? Boolean(c[k]) : (c[k] !== false);
+      const inp = root.getElementById(`chk-inp-${k}`);
+      if (inp) inp.checked = checked;
+      const row = root.getElementById(`chk-row-${k}`);
+      if (row) row.classList.toggle("is-checked", checked);
+      const thumb = root.getElementById(`chk-thumb-${k}`);
+      if (thumb && thumb.innerHTML !== (checked ? checkSvg : "")) {
+        thumb.innerHTML = checked ? checkSvg : "";
+      }
+    }
   }
 }
 

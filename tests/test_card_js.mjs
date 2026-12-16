@@ -143,6 +143,38 @@ editor.setConfig(stubCfg);
 assert.ok(editor.shadowRoot.innerHTML.includes("Mode Tampilan"));
 assert.ok(editor.shadowRoot.innerHTML.includes("Visual Drive Bay &amp; Storage") || editor.shadowRoot.innerHTML.includes("Visual Drive Bay & Storage"));
 
+// Visual editor preserves active input & DOM identity across repeated hass updates + cleans corrupted device names
+const titleInputBefore = editor.shadowRoot.getElementById("ed-title");
+const devSelect = editor.shadowRoot.getElementById("ed-dev");
+titleInputBefore.value = "My ZimaNAS";
+editor.shadowRoot.activeElement = titleInputBefore;
+editor.hass = {
+  devices: {
+    devDirty: {
+      id: "devDirty",
+      identifiers: [["zimaos", "legacy_entry"]],
+      name: "cat: /proc/device-tree/model: No such file or directory (192.168.1.100)",
+      model: "ZimaOS NAS",
+    },
+  },
+};
+editor.hass = {
+  devices: {
+    devDirty: {
+      id: "devDirty",
+      identifiers: [["zimaos", "legacy_entry"]],
+      name: "cat: /proc/device-tree/model: No such file or directory (192.168.1.100)",
+      model: "ZimaOS NAS",
+    },
+  },
+  states: { "sensor.tick": { state: "42" } },
+};
+assert.strictEqual(editor.shadowRoot.getElementById("ed-title"), titleInputBefore);
+assert.equal(titleInputBefore.value, "My ZimaNAS");
+assert.ok(devSelect.innerHTML.includes("ZimaOS NAS (192.168.1.100)"));
+assert.ok(!devSelect.innerHTML.includes("/proc/device-tree"));
+editor.disconnectedCallback();
+
 // 3. Full card rendering, entity discovery, tabs, inspector, apps, safety controls, XSS & diffing
 const card = new ZimaOSCard();
 card.setConfig({ type: "custom:zimaos-card" });

@@ -9,7 +9,7 @@ import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import config_validation as cv, device_registry as dr
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .api import ZimaOSClient
@@ -19,6 +19,7 @@ from .const import (
     CONF_PORT,
     CONF_USERNAME,
     CONF_VERIFY_SSL,
+    DEFAULT_MODEL,
     DEFAULT_PORT,
     DEFAULT_USERNAME,
     DEFAULT_VERIFY_SSL,
@@ -32,7 +33,7 @@ from .const import (
     SERVICE_STOP_APP,
     SERVICE_UPDATE_APP,
 )
-from .coordinator import ZimaOSCoordinator
+from .coordinator import ZimaOSCoordinator, is_corrupted_title, sanitize_hardware_model
 from .frontend import (
     async_register_frontend,
     async_register_static_path,
@@ -139,6 +140,19 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     )
     coordinator = ZimaOSCoordinator(hass, entry, client)
     await coordinator.async_config_entry_first_refresh()
+
+    if is_corrupted_title(entry.title):
+        sys_info = (coordinator.data or {}).get("system", {}) if coordinator.data else {}
+        clean_label = sanitize_hardware_model(sys_info.get("model")) or DEFAULT_MODEL
+        clean_title = f"{clean_label} ({client.display_host})"
+        hass.config_entries.async_update_entry(entry, title=clean_title)
+        try:
+            dev_reg = dr.async_get(hass)
+            device = dev_reg.async_get_device(identifiers={(DOMAIN, entry.entry_id)})
+            if device is not None and is_corrupted_title(device.name):
+                dev_reg.async_update_device(device.id, name=clean_title)
+        except Exception:  # pragma: no cover - defensive across HA versions
+            pass
 
     entry.runtime_data = coordinator
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))

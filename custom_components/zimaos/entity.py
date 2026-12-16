@@ -6,22 +6,29 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import CONF_HOST, DEFAULT_MODEL, DOMAIN, MANUFACTURER
-from .coordinator import ZimaOSCoordinator
+from .coordinator import ZimaOSCoordinator, is_corrupted_title
 
 
 def build_zimaos_device_info(coordinator: ZimaOSCoordinator, entry: ConfigEntry) -> DeviceInfo:
     """Build Home Assistant DeviceInfo for the ZimaOS NAS host."""
     sys_info = (coordinator.data or {}).get("system", {}) if coordinator.data else {}
     host = entry.data.get(CONF_HOST, coordinator.client.display_host)
+    host_disp = coordinator.client.display_host or host
     model = sys_info.get("model") or DEFAULT_MODEL
     os_ver = sys_info.get("os_version")
     serial = sys_info.get("serial_number") or None
     arch = sys_info.get("arch") or None
+    raw_title = (entry.title or "").strip()
+    dev_name = (
+        f"{model} ({host_disp})"
+        if not raw_title or is_corrupted_title(raw_title)
+        else raw_title
+    )
 
     kwargs: dict[str, object] = {
         "identifiers": {(DOMAIN, entry.entry_id)},
         "manufacturer": MANUFACTURER,
-        "name": entry.title or f"ZimaOS ({host})",
+        "name": dev_name,
         "model": model,
         "sw_version": os_ver if os_ver and os_ver != "Unknown" else None,
         "hw_version": arch,

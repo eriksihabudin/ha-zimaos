@@ -205,6 +205,51 @@ class TestZimaOSEntitiesAndFlow(unittest.IsolatedAsyncioTestCase):
         finally:
             config_flow._validate_connection = orig_val  # type: ignore[assignment]
 
+    async def test_auto_heal_corrupted_legacy_entry_title_and_device_registry(self) -> None:
+        from homeassistant.helpers import device_registry as dr  # noqa: E402
+        from custom_components.zimaos.entity import build_zimaos_device_info  # noqa: E402
+
+        hass = HomeAssistant()
+        dirty_title = "cat: /proc/device-tree/model: No such file or directory (192.168.1.100)"
+        entry = ConfigEntry(
+            entry_id="zima_dirty",
+            domain=DOMAIN,
+            data={"host": "192.168.1.100", "port": 80, "username": "admin", "password": "pw"},
+            title=dirty_title,
+        )
+        hass.config_entries.entries.append(entry)
+        reg = dr.async_get(hass)
+        dev = reg.async_get_or_create(identifiers={(DOMAIN, "zima_dirty")}, name=dirty_title)
+
+        orig_client_cls = __import__("custom_components.zimaos", fromlist=["ZimaOSClient"]).ZimaOSClient
+        stub_client = _StubClient()
+        import custom_components.zimaos as init_mod
+
+        init_mod.ZimaOSClient = lambda **kwargs: stub_client  # type: ignore[assignment]
+        try:
+            self.assertTrue(await async_setup_entry(hass, entry))
+            self.assertEqual(entry.title, "ZimaCube Pro (192.168.1.100)")
+            self.assertEqual(dev.name, "ZimaCube Pro (192.168.1.100)")
+
+            dev_info = build_zimaos_device_info(entry.runtime_data, entry)
+            self.assertEqual(dev_info["name"], "ZimaCube Pro (192.168.1.100)")
+
+            # Direct fallback check even if entry.title somehow remains dirty
+            dirty_entry = ConfigEntry(
+                entry_id="zima_dirty2",
+                domain=DOMAIN,
+                data={"host": "192.168.1.100", "port": 80},
+                title=dirty_title,
+            )
+            fallback_info = build_zimaos_device_info(entry.runtime_data, dirty_entry)
+            self.assertNotIn("/proc/", str(fallback_info["name"]))
+            self.assertEqual(fallback_info["name"], "ZimaCube Pro (192.168.1.100)")
+
+            entry.runtime_data = None
+            await async_unload_entry(hass, entry)
+        finally:
+            init_mod.ZimaOSClient = orig_client_cls  # type: ignore[assignment]
+
 
 if __name__ == "__main__":
     unittest.main()

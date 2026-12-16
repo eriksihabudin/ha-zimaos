@@ -129,6 +129,29 @@ def sanitize_hardware_model(value: Any) -> str:
     return text
 
 
+def is_corrupted_title(value: Any) -> bool:
+    """Return True if a stored title contains shell stderr noise (e.g. legacy /proc errors)."""
+    if not isinstance(value, str):
+        return False
+    text = value.strip()
+    if not text:
+        return False
+    if "\n" in text or "\r" in text:
+        return True
+    low = text.lower()
+    return any(
+        err in low
+        for err in (
+            "cat:",
+            "no such file",
+            "/proc/",
+            "/sys/",
+            "permission denied",
+            "command not found",
+        )
+    )
+
+
 def _clean_version(value: Any) -> str:
     """Extract and clean a version string from scalar or dict responses."""
     if isinstance(value, dict):

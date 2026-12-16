@@ -134,9 +134,26 @@ def install_ha_stubs() -> None:
         def __init__(self) -> None:
             self.entries: list[Any] = []
             self.reloaded: list[str] = []
+            self.updated: list[dict[str, Any]] = []
 
         def async_entries(self, domain: str) -> list[Any]:
             return [e for e in self.entries if getattr(e, "domain", domain) == domain]
+
+        def async_update_entry(
+            self,
+            entry: Any,
+            *,
+            title: str | None = None,
+            data: dict[str, Any] | None = None,
+            options: dict[str, Any] | None = None,
+        ) -> None:
+            if title is not None:
+                entry.title = title
+            if data is not None:
+                entry.data = dict(data)
+            if options is not None:
+                entry.options = dict(options)
+            self.updated.append({"entry_id": entry.entry_id, "title": entry.title})
 
         async def async_forward_entry_setups(self, entry: Any, platforms: list[Any]) -> None:
             return None
@@ -244,7 +261,58 @@ def install_ha_stubs() -> None:
         def __init__(self, **kwargs: Any) -> None:
             super().__init__(**kwargs)
 
+    class _DeviceEntry:
+        def __init__(self, device_id: str, identifiers: set[tuple[str, str]], name: str) -> None:
+            self.id = device_id
+            self.identifiers = identifiers
+            self.name = name
+
+    class _DeviceRegistry:
+        def __init__(self) -> None:
+            self.devices: dict[str, _DeviceEntry] = {}
+
+        def async_get_or_create(
+            self,
+            *,
+            identifiers: set[tuple[str, str]],
+            name: str = "",
+            config_entry_id: str | None = None,
+        ) -> _DeviceEntry:
+            dev = self.async_get_device(identifiers=identifiers)
+            if dev is not None:
+                return dev
+            dev_id = f"dev_{len(self.devices) + 1}"
+            dev = _DeviceEntry(dev_id, set(identifiers), name)
+            self.devices[dev_id] = dev
+            return dev
+
+        def async_get_device(
+            self, *, identifiers: set[tuple[str, str]] | None = None
+        ) -> _DeviceEntry | None:
+            if not identifiers:
+                return None
+            for dev in self.devices.values():
+                if dev.identifiers & set(identifiers):
+                    return dev
+            return None
+
+        def async_update_device(self, device_id: str, *, name: str | None = None) -> _DeviceEntry | None:
+            dev = self.devices.get(device_id)
+            if dev is not None and name is not None:
+                dev.name = name
+            return dev
+
+    def _dr_async_get(hass: Any) -> _DeviceRegistry:
+        reg = getattr(hass, "_device_registry", None)
+        if reg is None:
+            reg = _DeviceRegistry()
+            hass._device_registry = reg
+        return reg
+
     dr.DeviceInfo = DeviceInfo
+    dr.DeviceEntry = _DeviceEntry
+    dr.async_get = _dr_async_get
+    helpers.device_registry = dr
 
     uc = types.ModuleType("homeassistant.helpers.update_coordinator")
 
