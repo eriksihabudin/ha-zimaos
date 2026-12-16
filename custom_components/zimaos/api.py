@@ -469,7 +469,7 @@ class ZimaOSClient:
             if err.status in _OPTIONAL_SKIP_STATUSES:
                 self._optional_skip_until[path] = now + OPTIONAL_ENDPOINT_SKIP_TTL
                 return None
-            if err.status == 403:
+            if err.status in (400, 403):
                 return None
             raise ZimaOSConnectionError(str(err)) from err
         except ZimaOSConnectionError as err:
@@ -607,21 +607,50 @@ class ZimaOSClient:
         return await self._get_optional("/v2/local_storage/raid", params={"all": "true"}, force=force)
 
     async def get_usb_info(self, *, force: bool = False) -> dict[str, Any]:
-        """Fetch USB storage drives and USB auto-mount setting."""
-        usb_disks = await self._get_optional("/v1/disks/usb", force=force)
+        """Fetch USB storage drives and USB auto-mount setting across v2 and v1 endpoints."""
+        usb_raw = await self._get_first_optional(
+            ("/v2/local_storage/usb", "/v1/disks/usb"),
+            force=force,
+        )
         auto_mount = await self._get_optional("/v1/usb/usb-auto-mount", force=force)
         return {
-            "disks": usb_disks if isinstance(usb_disks, list) else [],
+            "disks": _extract_list(usb_raw, ("disks", "usb", "devices", "drives", "items", "data")),
             "auto_mount": auto_mount,
         }
 
     async def get_smb_info(self, *, force: bool = False) -> dict[str, Any]:
-        """Fetch Samba shares and active client connections."""
-        shares = await self._get_optional("/v1/samba/shares", force=force)
-        connections = await self._get_optional("/v1/samba/connections", force=force)
+        """Fetch Samba shares and active client connections across v2 and v1 endpoints."""
+        shares_raw = await self._get_first_optional(
+            ("/v2/samba/shares", "/v1/samba/shares"),
+            force=force,
+        )
+        if shares_raw is None:
+            for root_path in ("/media", "/DATA"):
+                shares_raw = await self._get_optional(
+                    "/v2/share/list",
+                    params={"path": root_path},
+                    force=force,
+                )
+                if shares_raw is not None:
+                    break
+        conns_raw = await self._get_first_optional(
+            ("/v2/samba/connections", "/v1/samba/connections"),
+            force=force,
+        )
+        raw_shares = _extract_list(shares_raw, ("shares", "list", "items", "data"))
+        shares = [
+            s
+            for s in raw_shares
+            if not isinstance(s, dict)
+            or (
+                s.get("shared") is not False
+                and s.get("is_shared") is not False
+                and s.get("is_share") is not False
+            )
+        ]
         return {
-            "shares": shares if isinstance(shares, list) else [],
-            "connections": connections if isinstance(connections, list) else [],
+            "shares": shares,
+            "connections": _extract_list(conns_raw, ("connections", "clients", "list", "items", "data")),
         }
 
     # ------------------------------------------------------------------
@@ -751,6 +780,7 @@ class ZimaOSClient:
             ("/v2/local_storage/disk", None),
             ("/v2/local_storage/storages", {"all": "true"}),
             ("/v2/local_storage/raid", {"all": "true"}),
+            ("/v2/local_storage/usb", None),
             ("/v2/app_management/web/appgrid", None),
             ("/v2/app_management/apps/upgradable", None),
             ("/v2/app_management/compose", None),
@@ -759,7 +789,9 @@ class ZimaOSClient:
             ("/v2/zimaos/ups/devices", None),
             ("/v2/virt_management/domain", None),
             ("/v2/mod_management/modules", None),
-            ("/v2/share/list", {"path": "/"}),
+            ("/v2/share/list", {"path": "/media"}),
+            ("/v2/samba/shares", None),
+            ("/v2/samba/connections", None),
             ("/v1/users/status", None),
             ("/v1/sys/hardware", None),
             ("/v1/sys/utilization", None),

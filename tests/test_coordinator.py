@@ -19,6 +19,7 @@ from custom_components.zimaos.api import ZimaOSAuthError, ZimaOSRateLimitError  
 from custom_components.zimaos.const import DOMAIN  # noqa: E402
 from custom_components.zimaos.coordinator import (  # noqa: E402
     ZimaOSCoordinator,
+    _summarize_probe_value,
     compute_network_rates,
     extract_localized_title,
     normalize_apps,
@@ -494,6 +495,55 @@ class TestZimaOSCoordinatorAndHelpers(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(d["system"]["os_codename"], "Polaris")
         self.assertEqual(d["system"]["gpu_models"], ["Intel UHD 730"])
         self.assertIsNone(d["gpu"])
+
+    async def test_v221_custom_title_serial_fallback_probe_compaction_and_usb_interface(self) -> None:
+        self.assertEqual(
+            extract_localized_title({"custom": "My Custom App", "en_US": "DefaultApp"}),
+            "My Custom App",
+        )
+        self.assertEqual(
+            extract_localized_title('{custom:"Pinned Tool", en_US:"Default Tool"}'),
+            "Pinned Tool",
+        )
+
+        # Generic, all-zero, or redacted serial numbers must fall back to unique path/name IDs
+        disks = normalize_disks(
+            [
+                {"name": "nvme0n1", "path": "/dev/nvme0n1", "serial": "***REDACTED***", "size": 500 * 1024**3},
+                {"name": "sda", "path": "/dev/sda", "serial": "unknown", "size": 2000 * 1024**3},
+                {"name": "sdb", "path": "/dev/sdb", "serial": "00000000", "size": 1000 * 1024**3},
+                {"name": "sdc", "path": "/dev/sdc", "serial": "ZM-ABC-123", "size": 1000 * 1024**3},
+            ]
+        )
+        self.assertEqual(disks[0]["id"], "dev_nvme0n1")
+        self.assertEqual(disks[1]["id"], "dev_sda")
+        self.assertEqual(disks[2]["id"], "dev_sdb")
+        self.assertEqual(disks[3]["id"], "zm_abc_123")
+
+        # _summarize_probe_value preserves all top-level endpoints while compacting large locale dicts
+        raw_probe = {f"/v2/ep/{i}": {"title": {f"lang_{k}": f"Val {k}" for k in range(20)}} for i in range(22)}
+        summarized = _summarize_probe_value(raw_probe)
+        self.assertEqual(len(summarized), 22)
+        sample_titles = summarized["/v2/ep/0"]["title"]
+        self.assertEqual(sample_titles["_more_keys"], "+12 keys")
+        self.assertEqual(len(sample_titles), 9)  # 8 keys + _more_keys
+
+        # Derive USB drives from physical disks when USB endpoint returns []
+        hass = HomeAssistant()
+        entry = ConfigEntry(data={"host": "192.168.1.100"})
+        client = _StubClient()
+
+        async def disks_with_usb() -> list[Any]:
+            return [
+                {"name": "nvme0n1", "path": "/dev/nvme0n1", "disk_interface": "NVMe M.2", "size": 500 * 1024**3},
+                {"name": "sdb", "path": "/dev/sdb", "disk_interface": "USB 3.0", "model": "Passport USB", "size": 1000 * 1024**3},
+            ]
+
+        client.get_disks = disks_with_usb  # type: ignore[method-assign]
+        coord = ZimaOSCoordinator(hass, entry, client)
+        d = await coord._async_update_data()
+        self.assertEqual(len(d["usb"]["disks"]), 1)
+        self.assertEqual(d["usb"]["disks"][0]["name"], "sdb")
 
 
 if __name__ == "__main__":

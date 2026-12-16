@@ -168,7 +168,7 @@ def extract_localized_title(raw_title: Any, fallback: str = "") -> str:
     """Extract a human-readable localized title from CasaOS/ZimaOS app metadata."""
     val = maybe_json(raw_title)
     if isinstance(val, dict):
-        for key in ("en_us", "en_US", "id_id", "id_ID", "default"):
+        for key in ("custom", "en_us", "en_US", "id_id", "id_ID", "default"):
             item = val.get(key)
             if isinstance(item, str) and item.strip():
                 return item.strip()
@@ -179,7 +179,7 @@ def extract_localized_title(raw_title: Any, fallback: str = "") -> str:
     if isinstance(val, str):
         text = val.strip()
         if text.startswith("{") and ":" in text:
-            m = re.search(r'(?:en_us|en_US|id_id|id_ID)\s*:\s*"([^"]+)"', text)
+            m = re.search(r'(?:custom|en_us|en_US|id_id|id_ID)\s*:\s*"([^"]+)"', text)
             if m:
                 return m.group(1).strip()
             m2 = re.search(r':\s*"([^"]+)"', text)
@@ -406,7 +406,14 @@ def normalize_disks(raw_disks: Any) -> list[dict[str, Any]]:
         if percentage_used is not None and percentage_used < 0:
             percentage_used = None
 
-        uid = slugify_id(str(item.get("serial") or path or name))
+        serial_clean = str(item.get("serial") or "").strip()
+        serial_low = serial_clean.lower()
+        use_serial = (
+            bool(serial_clean)
+            and serial_low not in ("unknown", "none", "n/a", "na", "null", "0", "***redacted***")
+            and not all(ch == "0" for ch in serial_clean)
+        )
+        uid = slugify_id(serial_clean if use_serial else (path or name))
         disks.append(
             {
                 "id": uid,
@@ -414,7 +421,7 @@ def normalize_disks(raw_disks: Any) -> list[dict[str, Any]]:
                 "path": path,
                 "model": model,
                 "vendor": vendor,
-                "serial": str(item.get("serial") or "").strip(),
+                "serial": serial_clean,
                 "disk_type": disk_type,
                 "disk_interface": disk_interface,
                 "fs_type": fs_type,
@@ -1057,22 +1064,39 @@ def normalize_usb_auto_mount(raw_val: Any) -> bool | None:
 def _summarize_probe_value(
     val: Any,
     max_list: int = 3,
-    max_str: int = 160,
+    max_str: int = 96,
+    max_dict_keys: int = 8,
     depth: int = 0,
 ) -> Any:
     """Summarize deeply nested or large probe responses for compact HA notifications."""
     if isinstance(val, dict):
         if depth > 4:
             return "<object>"
-        return {
-            k: _summarize_probe_value(v, max_list=max_list, max_str=max_str, depth=depth + 1)
-            for k, v in val.items()
-        }
+        items_iter = list(val.items())
+        out: dict[str, Any] = {}
+        limit = len(items_iter) if depth == 0 else max_dict_keys
+        for k, v in items_iter[:limit]:
+            out[k] = _summarize_probe_value(
+                v,
+                max_list=max_list,
+                max_str=max_str,
+                max_dict_keys=max_dict_keys,
+                depth=depth + 1,
+            )
+        if depth >= 1 and len(items_iter) > max_dict_keys:
+            out["_more_keys"] = f"+{len(items_iter) - max_dict_keys} keys"
+        return out
     if isinstance(val, list):
         if depth > 4:
             return f"<list({len(val)})>"
         items = [
-            _summarize_probe_value(item, max_list=max_list, max_str=max_str, depth=depth + 1)
+            _summarize_probe_value(
+                item,
+                max_list=max_list,
+                max_str=max_str,
+                max_dict_keys=max_dict_keys,
+                depth=depth + 1,
+            )
             for item in val[:max_list]
         ]
         if len(val) > max_list:
@@ -1258,6 +1282,12 @@ class ZimaOSCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         smb = slow.get("smb_raw") or {"shares": [], "connections": []}
 
         usb_disks = normalize_disks(usb_raw.get("disks") or util.get("sys_usb") or [])
+        if not usb_disks:
+            usb_disks = [
+                d
+                for d in disks
+                if d.get("disk_type") == "USB" or "usb" in str(d.get("disk_interface") or "").lower()
+            ]
         usb_auto_mount = normalize_usb_auto_mount(usb_raw.get("auto_mount"))
 
         disk_temps = [d["temperature"] for d in disks if d.get("temperature") is not None]
@@ -1370,7 +1400,12 @@ class ZimaOSCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             for path, info in results.items()
             if info.get("ok")
         }
-        preview = json.dumps(ok_payloads, indent=2, default=str)[:6000]
+        full_json = json.dumps(ok_payloads, indent=2, default=str)
+        preview = (
+            full_json[:14000] + "\n  /* ... truncated ... */"
+            if len(full_json) > 14000
+            else full_json
+        )
         lines.extend(["", "```json", preview, "```"])
 
         persistent_notification.async_create(

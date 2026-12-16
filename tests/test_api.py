@@ -215,7 +215,7 @@ class TestZimaOSApiClient(unittest.IsolatedAsyncioTestCase):
         # deep_probe forces fresh checks and redacts sensitive fields
         report = await client.deep_probe()
         self.assertEqual(hits.get("/v2/zimaos/gpu"), 2)
-        self.assertEqual(seen_params.get("/v2/share/list"), {"path": "/"})
+        self.assertEqual(seen_params.get("/v2/share/list"), {"path": "/media"})
         self.assertEqual(report["results"]["/v1/sys/version"]["data"]["password"], "***REDACTED***")
 
     async def test_v2_installer_ota_and_singular_disk_endpoints_and_fallbacks(self) -> None:
@@ -275,6 +275,47 @@ class TestZimaOSApiClient(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(disks_fb[0]["name"], "sda")
         self.assertLess(calls_fb.index("/v2/local_storage/disk"), calls_fb.index("/v2/local_storage/disks"))
         self.assertLess(calls_fb.index("/v2/local_storage/disks"), calls_fb.index("/v1/disks"))
+
+    async def test_smb_share_400_fallback_and_v2_usb_order(self) -> None:
+        calls: list[tuple[str, Any]] = []
+
+        def handler(method: str, url: str, kwargs: dict[str, Any]) -> _FakeResponse:
+            path = url.split("192.168.1.100", 1)[1]
+            params = kwargs.get("params")
+            calls.append((path, params))
+            if path == "/v1/users/login":
+                return _FakeResponse({"success": 200, "data": {"access_token": "tok"}})
+            if path == "/v2/share/list" and params == {"path": "/media"}:
+                return _FakeResponse(
+                    {"detail": "invalid path", "message_code": "files.error.security"},
+                    status=400,
+                )
+            if path == "/v2/share/list" and params == {"path": "/DATA"}:
+                return _FakeResponse(
+                    {
+                        "data": [
+                            {"name": "MediaShare", "shared": True},
+                            {"name": "PrivateDir", "shared": False},
+                            {"name": "Backups", "is_shared": True},
+                        ]
+                    }
+                )
+            if path == "/v1/disks/usb":
+                return _FakeResponse({"data": [{"name": "sdb", "path": "/dev/sdb", "disk_type": "USB"}]})
+            return _FakeResponse({}, status=404)
+
+        client = ZimaOSClient("http://192.168.1.100", "admin", "pw", _FakeSession(handler))
+        smb = await client.get_smb_info()
+        self.assertEqual([s["name"] for s in smb["shares"]], ["MediaShare", "Backups"])
+        self.assertEqual(smb["connections"], [])
+        self.assertIn(("/v2/share/list", {"path": "/media"}), calls)
+        self.assertIn(("/v2/share/list", {"path": "/DATA"}), calls)
+
+        usb = await client.get_usb_info()
+        self.assertEqual(len(usb["disks"]), 1)
+        self.assertEqual(usb["disks"][0]["name"], "sdb")
+        usb_paths = [c[0] for c in calls]
+        self.assertLess(usb_paths.index("/v2/local_storage/usb"), usb_paths.index("/v1/disks/usb"))
 
 
 if __name__ == "__main__":
