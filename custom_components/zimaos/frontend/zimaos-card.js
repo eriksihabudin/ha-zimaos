@@ -244,6 +244,39 @@ function _fmtGb(gbVal) {
   return `${gb.toFixed(1)} GB`;
 }
 
+function _fmtGbPair(usedVal, totalVal) {
+  const u = _num(usedVal);
+  const t = _num(totalVal);
+  if (u === null || t === null || t <= 0) return "";
+  if (t >= 1000 && u >= 1000) {
+    return `${(u / 1024).toFixed(2)}/${(t / 1024).toFixed(2)} TB`;
+  }
+  if (t < 1000) {
+    return `${u >= 100 ? u.toFixed(0) : u.toFixed(1)}/${t >= 100 ? t.toFixed(0) : t.toFixed(1)} GB`;
+  }
+  return `${_fmtGb(u)}/${_fmtGb(t)}`;
+}
+
+function _uiIconSvg(name, cls = "") {
+  const icons = {
+    update: '<path d="M12 4l-6 6h4v6h4v-6h4l-6-6zm-7 14v2h14v-2H5z" fill="currentColor"/>',
+    clock: '<path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm1 10.4l3.2 1.9-.8 1.4L11 13V7h2v5.4z" fill="currentColor"/>',
+    refresh: '<path d="M17.65 6.35A7.95 7.95 0 0 0 12 4a8 8 0 1 0 7.75 10h-2.1A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z" fill="currentColor"/>',
+    restart: '<path d="M12 5V2L8 6l4 4V7a5 5 0 1 1-4.9 6H5.02A7 7 0 1 0 12 5z" fill="currentColor"/>',
+    power: '<path d="M11 3h2v9h-2V3zm4.9 2.6l-1.4 1.4A5 5 0 1 1 9.5 7L8.1 5.6a7 7 0 1 0 7.8 0z" fill="currentColor"/>',
+    temp: '<path d="M14 14.76V5a2 2 0 1 0-4 0v9.76a4 4 0 1 0 4 0zM12 4a1 1 0 0 1 1 1v5h-2V5a1 1 0 0 1 1-1z" fill="currentColor"/>',
+    disk: '<path d="M4 5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5zm8 2a4 4 0 1 0 4 4 4 4 0 0 0-4-4zm0 5.5a1.5 1.5 0 1 1 1.5-1.5 1.5 1.5 0 0 1-1.5 1.5zM7 17v1.5h3V17H7z" fill="currentColor"/>',
+    gpu: '<path d="M4 6h14v10H4V6zm-2 2h1v6H2V8zm17 0h3v2h-3V8zm0 4h3v2h-3v-2zM7 9v4h4V9H7zm6 0v4h3V9h-3z" fill="currentColor"/>',
+    ups: '<path d="M15.67 4H14V2h-4v2H8.33A1.33 1.33 0 0 0 7 5.33v15.34A1.33 1.33 0 0 0 8.33 22h7.34A1.33 1.33 0 0 0 17 20.67V5.33A1.33 1.33 0 0 0 15.67 4zM11 19v-4.5H9l4-7.5v4.5h2l-4 7.5z" fill="currentColor"/>',
+    vm: '<path d="M3 4h18a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1h-7v2h3v2H7v-2h3v-2H3a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zm1 2v9h16V6H4z" fill="currentColor"/>',
+    open: '<path d="M14 3h7v7h-2V6.4l-9.3 9.3-1.4-1.4L17.6 5H14V3zM5 5h6v2H7v10h10v-4h2v6H5V5z" fill="currentColor"/>',
+    probe: '<path d="M15.5 14h-.79l-.28-.27a6.5 6.5 0 1 0-.7.7l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9z" fill="currentColor"/>',
+    down: '<path d="M11 4h2v10.2l3.6-3.6L18 12l-6 6-6-6 1.4-1.4 3.6 3.6V4z" fill="currentColor"/>',
+    up: '<path d="M11 20h2V9.8l3.6 3.6L18 12l-6-6-6 6 1.4 1.4 3.6-3.6V20z" fill="currentColor"/>',
+  };
+  return `<svg class="ui-ico ${cls}" viewBox="0 0 24 24" aria-hidden="true">${icons[name] || ""}</svg>`;
+}
+
 function _tabIconSvg(tabId) {
   const svgs = {
     overview: '<svg class="tab-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13h6c.6 0 1-.4 1-1V4c0-.6-.4-1-1-1H4c-.6 0-1 .4-1 1v8c0 .6.4 1 1 1zm0 8h6c.6 0 1-.4 1-1v-4c0-.6-.4-1-1-1H4c-.6 0-1 .4-1 1v4c0 .6.4 1 1 1zm10 0h6c.6 0 1-.4 1-1v-8c0-.6-.4-1-1-1h-6c-.6 0-1 .4-1 1v8c0 .6.4 1 1 1zM13 4v4c0 .6.4 1 1 1h6c.6 0 1-.4 1-1V4c0-.6-.4-1-1-1h-6c-.6 0-1 .4-1 1z" fill="currentColor"/></svg>',
@@ -381,8 +414,9 @@ const CARD_CSS = `
     box-shadow: 0 10px 28px -12px rgba(2, 6, 23, 0.32);
     box-sizing: border-box;
     font-variant-numeric: tabular-nums;
-    font-family: var(--paper-font-body1_-_font-family, system-ui, -apple-system, sans-serif);
+    font-family: var(--paper-font-body1_-_font-family, Roboto, "Segoe UI", "Helvetica Neue", "Liberation Sans", Arial, system-ui, sans-serif);
   }
+  .ui-ico { width: 13px; height: 13px; flex-shrink: 0; display: inline-block; vertical-align: -2px; }
   ha-card::before {
     content: "";
     position: absolute;
@@ -1020,8 +1054,8 @@ class ZimaOSCard extends HTMLElement {
             <div class="hdr-sub">
               ${infoAttrs.model ? `<span class="hdr-chip">${_esc(infoAttrs.model)}</span>` : ""}
               ${osVer && osVer !== "Unknown" ? `<span class="hdr-chip">v${_esc(osVer)}</span>` : ""}
-              ${hasUpdate ? `<span class="hdr-chip warn">⬆ Update Tersedia</span>` : ""}
-              ${uptimeStr ? `<span class="hdr-chip">⏱ ${_esc(uptimeStr)}</span>` : ""}
+              ${hasUpdate ? `<span class="hdr-chip warn">${_uiIconSvg("update")} Update Tersedia</span>` : ""}
+              ${uptimeStr ? `<span class="hdr-chip">${_uiIconSvg("clock")} ${_esc(uptimeStr)}</span>` : ""}
             </div>
           </div>
         </div>
@@ -1030,13 +1064,13 @@ class ZimaOSCard extends HTMLElement {
             <span class="dot"></span>${online ? "Online" : "Offline"}
           </span>
           <button class="pill-btn ${this._spinning ? "spinning" : ""}" data-action="refresh" title="Segarkan Data">
-            <span class="spin-ico">↻</span>
+            <span class="spin-ico">${_uiIconSvg("refresh")}</span>
           </button>
           <button class="pill-btn ${this._rebootPending ? "danger-confirm" : ""}" data-action="reboot">
-            ${this._rebootPending ? "Yakin Reboot?" : "⟳ Reboot"}
+            ${this._rebootPending ? "Yakin Reboot?" : `${_uiIconSvg("restart")} Reboot`}
           </button>
           <button class="pill-btn ${this._shutdownPending ? "danger-confirm" : ""}" data-action="shutdown">
-            ${this._shutdownPending ? "Yakin Matikan?" : "⏻ Matikan"}
+            ${this._shutdownPending ? "Yakin Matikan?" : `${_uiIconSvg("power")} Matikan`}
           </button>
         </div>
       </div>
@@ -1077,7 +1111,7 @@ class ZimaOSCard extends HTMLElement {
     const cpuAttrs = (data.cpuUsage && data.cpuUsage.attributes) || {};
 
     const memSub = (memAttrs.used_gb !== undefined && memAttrs.total_gb) ? `${memAttrs.used_gb}/${memAttrs.total_gb} GB` : "";
-    const stSub = (stAttrs.used_gb !== undefined && stAttrs.total_gb) ? `${_fmtGb(stAttrs.used_gb)} / ${_fmtGb(stAttrs.total_gb)}` : "";
+    const stSub = _fmtGbPair(stAttrs.used_gb, stAttrs.total_gb);
     const cpuSub = cpuAttrs.cores ? `${cpuAttrs.cores} Core` : "";
 
     const cpuTemp = data.cpuTemp ? _num(data.cpuTemp.state) : _num(cpuAttrs.temperature);
@@ -1087,13 +1121,13 @@ class ZimaOSCard extends HTMLElement {
     const vmsRun = data.vmsRunning ? _num(data.vmsRunning.state) : null;
 
     const chips = [];
-    if (cpuTemp !== null) chips.push(`🌡️ CPU: ${cpuTemp}°C`);
-    if (diskMaxTemp !== null) chips.push(`💿 Disk Maks: ${diskMaxTemp}°C`);
-    if (gpuPct !== null) chips.push(`🎮 GPU: ${Math.round(gpuPct)}%`);
-    if (upsBat !== null) chips.push(`🔋 UPS: ${Math.round(upsBat)}%`);
-    if (vmsRun !== null) chips.push(`🖥️ VM Aktif: ${vmsRun}`);
+    if (cpuTemp !== null) chips.push(["temp", `CPU: ${cpuTemp}°C`]);
+    if (diskMaxTemp !== null) chips.push(["disk", `Disk Maks: ${diskMaxTemp}°C`]);
+    if (gpuPct !== null) chips.push(["gpu", `GPU: ${Math.round(gpuPct)}%`]);
+    if (upsBat !== null) chips.push(["ups", `UPS: ${Math.round(upsBat)}%`]);
+    if (vmsRun !== null) chips.push(["vm", `VM Aktif: ${vmsRun}`]);
 
-    const fp = `${cpuPct}|${memPct}|${stPct}|${memSub}|${stSub}|${chips.join(",")}`;
+    const fp = `${cpuPct}|${memPct}|${stPct}|${memSub}|${stSub}|${chips.map((c) => c[1]).join(",")}`;
     this._setSectionHtml("sec-resources", "resources", fp, () => {
       const cpuColor = cpuPct !== null && cpuPct > 85 ? "var(--zm-bad)" : "var(--zm-accent)";
       const memColor = memPct !== null && memPct > 85 ? "var(--zm-warn)" : "var(--zm-ok)";
@@ -1105,7 +1139,7 @@ class ZimaOSCard extends HTMLElement {
           ${_radialGaugeSvg(memPct, "Memori", memSub, memColor)}
           ${_radialGaugeSvg(stPct, "Storage", stSub, stColor)}
         </div>
-        ${chips.length ? `<div class="hw-chips">${chips.map((c) => `<span class="hw-chip">${_esc(c)}</span>`).join("")}</div>` : ""}
+        ${chips.length ? `<div class="hw-chips">${chips.map(([ico, txt]) => `<span class="hw-chip">${_uiIconSvg(ico)} ${_esc(txt)}</span>`).join("")}</div>` : ""}
       `;
     });
   }
@@ -1143,12 +1177,12 @@ class ZimaOSCard extends HTMLElement {
       </div>
       <div class="traffic-grid">
         <div class="flow-card down">
-          <div class="flow-head"><span class="flow-lbl">↓ Download</span><span class="flow-peak">Puncak: ${this._peakDown.toFixed(1)}</span></div>
+          <div class="flow-head"><span class="flow-lbl">${_uiIconSvg("down")} Download</span><span class="flow-peak">Puncak: ${this._peakDown.toFixed(1)}</span></div>
           <div class="flow-val">${downVal !== null ? downVal.toFixed(2) : "--"}<span class="flow-unit">Mbit/s</span></div>
           ${_smoothSparkSvg(this._downHistory, "#06b6d4", "zmDownGrad")}
         </div>
         <div class="flow-card up">
-          <div class="flow-head"><span class="flow-lbl">↑ Upload</span><span class="flow-peak">Puncak: ${this._peakUp.toFixed(1)}</span></div>
+          <div class="flow-head"><span class="flow-lbl">${_uiIconSvg("up")} Upload</span><span class="flow-peak">Puncak: ${this._peakUp.toFixed(1)}</span></div>
           <div class="flow-val">${upVal !== null ? upVal.toFixed(2) : "--"}<span class="flow-unit">Mbit/s</span></div>
           ${_smoothSparkSvg(this._upHistory, "#6366f1", "zmUpGrad")}
         </div>
@@ -1329,10 +1363,10 @@ class ZimaOSCard extends HTMLElement {
                 </div>
               </div>
               <div class="app-actions">
-                ${app.update_available ? `<button class="mini-btn update" data-action="update-app" data-app-id="${_esc(app.id)}">⬆ Update</button>` : ""}
-                ${webUrl && running ? `<a class="mini-btn" href="${_esc(webUrl)}" target="_blank" rel="noopener noreferrer">Buka ↗</a>` : ""}
+                ${app.update_available ? `<button class="mini-btn update" data-action="update-app" data-app-id="${_esc(app.id)}">${_uiIconSvg("update")} Update</button>` : ""}
+                ${webUrl && running ? `<a class="mini-btn" href="${_esc(webUrl)}" target="_blank" rel="noopener noreferrer">Buka ${_uiIconSvg("open")}</a>` : ""}
                 ${app.controllable !== false ? `
-                  <button class="mini-btn" data-action="restart-app" data-app-id="${_esc(app.id)}" title="Restart App">⟳</button>
+                  <button class="mini-btn" data-action="restart-app" data-app-id="${_esc(app.id)}" title="Restart App">${_uiIconSvg("restart")}</button>
                   <button class="tg-btn ${running ? "on" : ""}" data-action="toggle-app" data-app-id="${_esc(app.id)}" data-entity="${_esc(swEntity)}" data-running="${running ? "1" : "0"}" aria-label="Toggle ${_esc(app.title || app.id)}">
                     <span class="tg-track"><span class="tg-thumb"></span></span>
                   </button>
@@ -1456,7 +1490,7 @@ class ZimaOSCard extends HTMLElement {
       <div class="group-card">
         <div class="section-title">
           <span>Informasi Host ZimaOS</span>
-          ${baseUrl ? `<a class="mini-btn" href="${_esc(baseUrl)}" target="_blank" rel="noopener noreferrer">Buka ZimaOS UI ↗</a>` : ""}
+          ${baseUrl ? `<a class="mini-btn" href="${_esc(baseUrl)}" target="_blank" rel="noopener noreferrer">Buka ZimaOS UI ${_uiIconSvg("open")}</a>` : ""}
         </div>
         <div class="kv-row"><span>Hostname</span><strong>${_esc(infoAttrs.hostname || "-")}</strong></div>
         <div class="kv-row"><span>Model Hardware</span><strong>${_esc(infoAttrs.model || "-")}</strong></div>
@@ -1512,12 +1546,12 @@ class ZimaOSCard extends HTMLElement {
       <div class="group-card">
         <div class="section-title"><span>Kontrol Daya & Diagnostik</span></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
-          <button class="pill-btn" data-action="deep-probe">🔍 Deep API Probe</button>
+          <button class="pill-btn" data-action="deep-probe">${_uiIconSvg("probe")} Deep API Probe</button>
           <button class="pill-btn ${this._rebootPending ? "danger-confirm" : ""}" data-action="reboot">
-            ${this._rebootPending ? "Konfirmasi Reboot!" : "⟳ Reboot NAS"}
+            ${this._rebootPending ? "Konfirmasi Reboot!" : `${_uiIconSvg("restart")} Reboot NAS`}
           </button>
           <button class="pill-btn ${this._shutdownPending ? "danger-confirm" : ""}" data-action="shutdown">
-            ${this._shutdownPending ? "Konfirmasi Shutdown!" : "⏻ Matikan NAS"}
+            ${this._shutdownPending ? "Konfirmasi Shutdown!" : `${_uiIconSvg("power")} Matikan NAS`}
           </button>
         </div>
       </div>
@@ -1748,7 +1782,7 @@ class ZimaOSCardEditor extends HTMLElement {
     const devs = this._devices();
     this.shadowRoot.innerHTML = `
       <style>
-        .ed { display: flex; flex-direction: column; gap: 12px; font-family: system-ui, sans-serif; padding: 6px 0; }
+        .ed { display: flex; flex-direction: column; gap: 12px; font-family: Roboto, "Segoe UI", "Helvetica Neue", "Liberation Sans", Arial, system-ui, sans-serif; padding: 6px 0; }
         .row { display: flex; flex-direction: column; gap: 4px; }
         .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
         label { font-size: 12px; font-weight: 600; color: var(--primary-text-color, #1f2937); }

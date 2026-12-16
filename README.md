@@ -10,6 +10,22 @@ Integrasi **100% lokal** (*local polling*) untuk NAS **ZimaOS** (ZimaCube, ZimaB
 
 ---
 
+## 📸 Tampilan Custom Card (`zimaos-card`)
+
+<p align="center">
+  <img src="docs/images/card-overview.png" alt="ZimaOS Command Center Card - Ringkasan, Traffic Live, dan Drive Bay Inspector (Dark Mode)" width="460" />
+</p>
+
+| Tab Aplikasi (Docker Control & Update) | Tab Storage (Pool, RAID & S.M.A.R.T.) |
+| :---: | :---: |
+| <img src="docs/images/card-apps.png" alt="Tab Aplikasi Docker ZimaOS" width="420" /> | <img src="docs/images/card-storage.png" alt="Tab Storage Pool, RAID, dan S.M.A.R.T. ZimaOS" width="420" /> |
+
+| Tab Sistem (Host, GPU, UPS, VM & Layanan) | Light Mode & Visual Card Editor |
+| :---: | :---: |
+| <img src="docs/images/card-system.png" alt="Tab Sistem ZimaOS" width="420" /> | <img src="docs/images/card-light-editor.png" alt="Light Mode dan Visual Editor ZimaOS Card" width="480" /> |
+
+---
+
 ## 🔒 Privasi & Autentikasi Lokal
 
 - Semua komunikasi berjalan langsung di jaringan LAN antara Home Assistant dan IP lokal NAS ZimaOS Anda — tidak ada data yang dikirim ke cloud eksternal.
