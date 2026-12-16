@@ -69,11 +69,37 @@ class TestZimaOSFrontend(unittest.IsolatedAsyncioTestCase):
     async def test_yaml_mode_falls_back_to_extra_js_url(self) -> None:
         ha_frontend.extra_js_urls.clear()
         hass = HomeAssistant()
-        hass.data[LOVELACE_DATA] = type("LL", (), {"mode": "yaml", "resources": None})()
+        hass.data[LOVELACE_DATA] = type("LL", (), {"resource_mode": "yaml", "resources": None})()
 
         out = await async_register_frontend(hass)
         self.assertEqual(out["outcome"], "yaml_mode")
         self.assertEqual(ha_frontend.extra_js_urls, [CARD_VERSIONED_URL])
+
+    async def test_ha2026_resource_mode_storage_and_retry_on_error(self) -> None:
+        ha_frontend.extra_js_urls.clear()
+        hass = HomeAssistant()
+
+        class _FlakyCollection(ResourceStorageCollection):
+            def __init__(self) -> None:
+                super().__init__()
+                self.fail = True
+
+            async def async_create_item(self, payload: dict[str, object]) -> None:
+                if self.fail:
+                    raise RuntimeError("transient store lock")
+                await super().async_create_item(payload)  # type: ignore[arg-type]
+
+        res = _FlakyCollection()
+        hass.data[LOVELACE_DATA] = type("LovelaceData", (), {"resource_mode": "storage", "resources": res})()
+
+        out1 = await async_register_frontend(hass)
+        self.assertEqual(out1["outcome"], "skipped")
+
+        # Subsequent call retries because outcome was "skipped"
+        res.fail = False
+        out2 = await async_register_frontend(hass)
+        self.assertEqual(out2["outcome"], "created")
+        self.assertEqual(len(res.created), 1)
 
 
 if __name__ == "__main__":

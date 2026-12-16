@@ -4,10 +4,13 @@
  * and full Home Assistant dark/light theme support.
  */
 
+(() => {
+  "use strict";
+
 const DOMAIN = "zimaos";
 const CARD_TAG = "zimaos-card";
 const EDITOR_TAG = "zimaos-card-editor";
-const CARD_VERSION = "1.0.0";
+const CARD_VERSION = "1.0.1";
 
 const DEFAULT_CONFIG = {
   type: `custom:${CARD_TAG}`,
@@ -1158,7 +1161,8 @@ class ZimaOSCard extends HTMLElement {
     const upTs = data.netUpload ? data.netUpload.last_updated || "" : "";
     this._recordTraffic(downVal, upVal, downTs, upTs);
 
-    const ifaces = ((data.netDownload && data.netDownload.attributes && data.netDownload.attributes.interfaces) || []).join(", ") || "LAN";
+    const rawIfaces = data.netDownload && data.netDownload.attributes && data.netDownload.attributes.interfaces;
+    const ifaces = (Array.isArray(rawIfaces) ? rawIfaces : []).join(", ") || "LAN";
     const downDur = `${Math.max(0.55, Math.min(2.6, 2.5 / Math.sqrt(Math.max(0.4, downVal || 0.4)))).toFixed(2)}s`;
     const upDur = `${Math.max(0.65, Math.min(2.8, 2.6 / Math.sqrt(Math.max(0.3, upVal || 0.3)))).toFixed(2)}s`;
 
@@ -1197,7 +1201,7 @@ class ZimaOSCard extends HTMLElement {
       return;
     }
     const stAttrs = (data.storageUsage && data.storageUsage.attributes) || {};
-    const disks = stAttrs.disks || [];
+    const disks = Array.isArray(stAttrs.disks) ? stAttrs.disks : [];
     if (!disks.length) {
       el.classList.add("hidden");
       return;
@@ -1307,7 +1311,7 @@ class ZimaOSCard extends HTMLElement {
 
   _renderAppsList(data) {
     const appsAttrs = (data.appsRunning && data.appsRunning.attributes) || {};
-    const rawApps = appsAttrs.apps || [];
+    const rawApps = Array.isArray(appsAttrs.apps) ? appsAttrs.apps : [];
     const maxApps = Math.max(1, Number(this._config.max_apps || 12));
     const q = this._appSearch.trim().toLowerCase();
 
@@ -1387,16 +1391,16 @@ class ZimaOSCard extends HTMLElement {
 
   _renderStorageTab(data) {
     const stAttrs = (data.storageUsage && data.storageUsage.attributes) || {};
-    const volumes = stAttrs.volumes || [];
-    const raids = stAttrs.raids || [];
-    const disks = stAttrs.disks || [];
-    const usbDisks = stAttrs.usb_disks || [];
+    const volumes = Array.isArray(stAttrs.volumes) ? stAttrs.volumes : [];
+    const raids = Array.isArray(stAttrs.raids) ? stAttrs.raids : [];
+    const disks = Array.isArray(stAttrs.disks) ? stAttrs.disks : [];
+    const usbDisks = Array.isArray(stAttrs.usb_disks) ? stAttrs.usb_disks : [];
     const usbAutoOn = data.usbAutoMount ? this._isSwitchOn(data.usbAutoMount) : null;
 
     const fp = `${JSON.stringify(volumes)}|${JSON.stringify(raids)}|${JSON.stringify(disks)}|${JSON.stringify(usbDisks)}|${usbAutoOn}`;
     this._setSectionHtml("sec-storage", "storageTab", fp, () => {
       const volHtml = volumes.length ? volumes.map((v) => {
-        const pct = Math.max(0, Math.min(100, Number(v.used_pct || 0)));
+        const pct = Math.max(0, Math.min(100, _num(v.used_pct, 0)));
         const col = pct > 90 ? "var(--zm-bad)" : (pct > 75 ? "var(--zm-warn)" : "var(--zm-accent)");
         return `
           <div class="bar-row">
@@ -1482,7 +1486,7 @@ class ZimaOSCard extends HTMLElement {
     const baseUrl = _safeUrl(infoAttrs.base_url);
     const gpu = infoAttrs.gpu;
     const ups = infoAttrs.ups;
-    const vms = infoAttrs.vms || [];
+    const vms = Array.isArray(infoAttrs.vms) ? infoAttrs.vms : [];
     const services = Array.isArray(infoAttrs.services) ? infoAttrs.services : [];
 
     const fp = `${JSON.stringify(infoAttrs)}|${this._rebootPending}|${this._shutdownPending}`;
@@ -1895,3 +1899,4 @@ if (typeof window !== "undefined") {
     "color:#38bdf8;background:#0f172a;font-weight:700"
   );
 }
+})();

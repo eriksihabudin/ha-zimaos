@@ -1,7 +1,7 @@
 # ZimaOS untuk Home Assistant
 
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg?style=for-the-badge)](https://github.com/hacs/integration)
-[![Version](https://img.shields.io/badge/Version-1.0.0-2ea44f.svg?style=for-the-badge)](https://github.com/eriksihabudin/ha-zimaos)
+[![Version](https://img.shields.io/badge/Version-1.0.1-2ea44f.svg?style=for-the-badge)](https://github.com/eriksihabudin/ha-zimaos)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=for-the-badge)](LICENSE)
 
 Integrasi **100% lokal** (*local polling*) untuk NAS **ZimaOS** (ZimaCube, ZimaBoard, ZimaBlade, maupun server x86_64/ARM berbasis ZimaOS/CasaOS) ke Home Assistant melalui REST API lokal (`/v1` & `/v2`).
@@ -34,7 +34,7 @@ Integrasi **100% lokal** (*local polling*) untuk NAS **ZimaOS** (ZimaCube, ZimaB
 
 ---
 
-## 🧩 Struktur & Kategori Entitas Home Assistant (`v1.0.0`)
+## 🧩 Struktur & Kategori Entitas Home Assistant (`v1.0.1`)
 
 Entitas yang opsional (seperti suhu CPU jika hardware tidak melaporkannya, GPU, UPS, RAID, ZVM Virtual Machine, atau SMB) **hanya dibuat otomatis bila endpoint/hardware tersedia** agar dashboard bersih tanpa entitas `Unknown`.
 
@@ -80,9 +80,9 @@ Integrasi ini otomatis mendaftarkan Lovelace Custom Card interaktif & **Visual E
 ### Cara Memasang Card
 1. Setelah install/update dan restart Home Assistant, lakukan **Hard Refresh (`Ctrl+Shift+R`)** pada browser atau bersihkan cache Companion App.
 2. Buka Dashboard → **Edit Dashboard** → **+ Add Card** → cari **`ZimaOS Command Center Card`**.
-3. *(Khusus mode Dashboard YAML manual strict)*: tambahkan resource `/zimaos/zimaos-card.js?v=1.0.0` dengan tipe `module`.
+3. *(Khusus mode Dashboard YAML manual strict)*: tambahkan resource `/zimaos/zimaos-card.js?v=1.0.1` dengan tipe `module`.
 
-### Fitur Utama Card (`v1.0.0`)
+### Fitur Utama Card (`v1.0.1`)
 - **Adaptive Glass NAS Hero Header:** Status Online berdenyut, pill Uptime (`⏱`) & OS Version + badge Update tersedia, tombol Refresh berputar, serta tombol **Reboot** & **Shutdown 2-langkah** (*Yakin?*).
 - **Radial Gauges & Live Network Pipeline:** Gauge lingkaran untuk CPU, RAM, dan Storage + animasi aliran paket RX/TX dua arah dan grafik sparkline SVG halus.
 - **Interactive NAS Drive Bay Faceplate:** Visual slot drive NAS beserta LED status dan suhu tiap drive; klik drive mana saja untuk membuka **Drive Inspector** inline.

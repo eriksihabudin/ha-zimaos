@@ -38,8 +38,14 @@ def _extract_resources(lovelace_data: Any) -> tuple[Any, str | None]:
     if lovelace_data is None:
         return None, None
     if isinstance(lovelace_data, dict):
-        return lovelace_data.get("resources"), lovelace_data.get("mode")
-    return getattr(lovelace_data, "resources", None), getattr(lovelace_data, "mode", None)
+        return (
+            lovelace_data.get("resources"),
+            lovelace_data.get("resource_mode") or lovelace_data.get("mode"),
+        )
+    return (
+        getattr(lovelace_data, "resources", None),
+        getattr(lovelace_data, "resource_mode", None) or getattr(lovelace_data, "mode", None),
+    )
 
 
 async def async_register_static_path(hass: HomeAssistant) -> None:
@@ -59,6 +65,8 @@ async def async_register_static_path(hass: HomeAssistant) -> None:
                 )
             ]
         )
+    elif hasattr(hass.http, "register_static_path"):
+        hass.http.register_static_path(CARD_URL_BASE, str(frontend_dir), False)
     state["static_registered"] = True
 
 
@@ -144,15 +152,22 @@ async def async_register_frontend(hass: HomeAssistant) -> dict[str, Any]:
     if not state.get("resource_registered"):
         if getattr(hass, "is_running", True):
             outcome = await _ensure_all_resources(hass)
+            if outcome != "skipped":
+                state["resource_registered"] = True
         elif hasattr(hass, "bus") and hasattr(hass.bus, "async_listen_once"):
             async def _on_started(event: Any) -> None:
-                state["resource_outcome"] = await _ensure_all_resources(hass, event)
+                res_outcome = await _ensure_all_resources(hass, event)
+                state["resource_outcome"] = res_outcome
+                if res_outcome != "skipped":
+                    state["resource_registered"] = True
 
             hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STARTED, _on_started)
             outcome = "scheduled"
+            state["resource_registered"] = True
         else:
             outcome = await _ensure_all_resources(hass)
-        state["resource_registered"] = True
+            if outcome != "skipped":
+                state["resource_registered"] = True
         state["resource_outcome"] = outcome
 
     return {"url": CARD_VERSIONED_URL, "outcome": outcome}
