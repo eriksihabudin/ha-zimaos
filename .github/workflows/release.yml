@@ -26,9 +26,46 @@ jobs:
             echo "Release $TAG already exists."
             exit 0
           fi
-          NOTES="$(git for-each-ref "refs/tags/$TAG" --format='%(contents)')"
-          if [ -n "$NOTES" ]; then
-            gh release create "$TAG" --title "$TAG" --notes "$NOTES"
+
+          python3 - "$TAG" <<'PY'
+          import pathlib
+          import re
+          import sys
+
+          tag = sys.argv[1].strip()
+          ver = tag.lstrip("v")
+          changelog = pathlib.Path("CHANGELOG.md")
+          title = tag
+          body_lines: list[str] = []
+
+          if changelog.exists():
+              lines = changelog.read_text(encoding="utf-8").splitlines()
+              heading_re = re.compile(rf"^##\s+\[?v?{re.escape(ver)}\]?(?=$|\s|—)")
+              capturing = False
+              for line in lines:
+                  if line.startswith("## "):
+                      if capturing:
+                          break
+                      if heading_re.match(line):
+                          title = line[3:].strip()
+                          capturing = True
+                          continue
+                  elif capturing:
+                      body_lines.append(line)
+
+          body = "\n".join(body_lines).strip()
+          pathlib.Path("/tmp/release_title.txt").write_text(title, encoding="utf-8")
+          pathlib.Path("/tmp/release_notes.md").write_text(body, encoding="utf-8")
+          PY
+
+          TITLE="$(cat /tmp/release_title.txt)"
+          if [ -s /tmp/release_notes.md ]; then
+            gh release create "$TAG" --title "$TITLE" --notes-file /tmp/release_notes.md
           else
-            gh release create "$TAG" --title "$TAG" --generate-notes
+            NOTES="$(git for-each-ref "refs/tags/$TAG" --format='%(contents)')"
+            if [ -n "$NOTES" ]; then
+              gh release create "$TAG" --title "$TITLE" --notes "$NOTES"
+            else
+              gh release create "$TAG" --title "$TITLE" --generate-notes
+            fi
           fi
