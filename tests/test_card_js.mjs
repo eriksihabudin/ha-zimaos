@@ -10,7 +10,11 @@ class FakeElement {
     this.value = "";
     this.checked = false;
     this.dataset = {};
-    this.style = {};
+    this.style = {
+      setProperty: (k, v) => {
+        this.style[k] = v;
+      },
+    };
     this.children = [];
     this.parentElement = null;
     this._listeners = {};
@@ -139,6 +143,8 @@ assert.equal(stubCfg.device_id, "dev1");
 assert.equal(stubCfg.layout, "tabbed");
 assert.equal(stubCfg.color_theme, "auto");
 assert.equal(stubCfg.theme_mode, "auto");
+assert.equal(stubCfg.network_style, "fiber");
+assert.equal(stubCfg.network_speed_mode, "realtime");
 
 const editor = ZimaOSCard.getConfigElement();
 assert.ok(editor instanceof ZimaOSCardEditor);
@@ -147,11 +153,15 @@ assert.ok(editor.shadowRoot.innerHTML.includes("Mode Tampilan"));
 assert.ok(editor.shadowRoot.innerHTML.includes("Visual Drive Bay &amp; Storage") || editor.shadowRoot.innerHTML.includes("Visual Drive Bay & Storage"));
 assert.ok(editor.shadowRoot.getElementById("ed-color-theme"));
 assert.ok(editor.shadowRoot.getElementById("ed-theme-mode"));
+assert.ok(editor.shadowRoot.getElementById("ed-net-style"));
+assert.ok(editor.shadowRoot.getElementById("ed-net-speed"));
 
 const editorChanges = [];
 editor.addEventListener("config-changed", (ev) => editorChanges.push(ev.detail.config));
 const colorSel = editor.shadowRoot.getElementById("ed-color-theme");
 const modeSel = editor.shadowRoot.getElementById("ed-theme-mode");
+const netStyleSel = editor.shadowRoot.getElementById("ed-net-style");
+const netSpeedSel = editor.shadowRoot.getElementById("ed-net-speed");
 colorSel.value = "teal";
 colorSel.dispatchEvent({ type: "change", target: colorSel });
 assert.equal(editorChanges.pop().color_theme, "teal");
@@ -159,6 +169,12 @@ assert.equal(editor.shadowRoot.getElementById("ed-swatch-dot").style.background,
 modeSel.value = "light";
 modeSel.dispatchEvent({ type: "change", target: modeSel });
 assert.equal(editorChanges.pop().theme_mode, "light");
+netStyleSel.value = "spectrum";
+netStyleSel.dispatchEvent({ type: "change", target: netStyleSel });
+assert.equal(editorChanges.pop().network_style, "spectrum");
+netSpeedSel.value = "constant";
+netSpeedSel.dispatchEvent({ type: "change", target: netSpeedSel });
+assert.equal(editorChanges.pop().network_speed_mode, "constant");
 
 // Visual editor preserves active input & DOM identity across repeated hass updates + cleans corrupted device names
 const titleInputBefore = editor.shadowRoot.getElementById("ed-title");
@@ -424,6 +440,60 @@ assert.ok(cardRoot.className.includes("mode-explicit"));
 assert.equal(cardRoot.dataset.colorTheme, "teal");
 assert.equal(cardRoot.dataset.themeMode, "light");
 assert.equal(cardRoot.dataset.explicitMode, "true");
+
+// All 6 network_style options & real-time speed-reactive animation engine
+const bridgeSlot = sr.getElementById("net-bridge-slot");
+assert.ok(bridgeSlot);
+for (const [styleKey, expectedMarker] of [
+  ["fiber", "fiber-comet"],
+  ["ethernet", "eth-chev"],
+  ["spectrum", "sp-bar"],
+  ["rail", "mid-pill"],
+  ["wavy", "wavy-cap"],
+]) {
+  card.setConfig({ type: "custom:zimaos-card", network_style: styleKey, network_speed_mode: "realtime" });
+  card.hass = mockHass;
+  assert.equal(bridgeSlot.classList.contains("hidden"), false);
+  assert.ok(bridgeSlot.innerHTML.includes(expectedMarker), `Missing ${expectedMarker} for style ${styleKey}`);
+}
+
+card.setConfig({ type: "custom:zimaos-card", network_style: "none" });
+card.hass = mockHass;
+assert.equal(bridgeSlot.classList.contains("hidden"), true);
+
+// Real-time idle -> burst speed reactivity without rebuilding bridge DOM
+card.setConfig({ type: "custom:zimaos-card", network_style: "fiber", network_speed_mode: "realtime" });
+mockHass.states["sensor.z_down"].state = "0";
+mockHass.states["sensor.z_up"].state = "0";
+card.hass = mockHass;
+assert.ok(bridgeSlot.className.includes("is-idle"));
+assert.equal(bridgeSlot.dataset.downRate, "0.22");
+
+const prevBridgeHtml = bridgeSlot.innerHTML;
+let bridgeWrites = 0;
+Object.defineProperty(bridgeSlot, "innerHTML", {
+  configurable: true,
+  get: () => prevBridgeHtml,
+  set: () => {
+    bridgeWrites += 1;
+  },
+});
+mockHass.states["sensor.z_down"].state = "250.0";
+mockHass.states["sensor.z_up"].state = "80.0";
+card.hass = mockHass;
+assert.equal(bridgeWrites, 0);
+assert.equal(bridgeSlot.className.includes("is-idle"), false);
+assert.ok(Number(bridgeSlot.dataset.downRate) > 2.5);
+assert.ok(Number(bridgeSlot.dataset.upRate) > 2.0);
+delete bridgeSlot.innerHTML;
+
+card.setConfig({ type: "custom:zimaos-card", network_style: "fiber", network_speed_mode: "constant" });
+card.hass = mockHass;
+assert.equal(bridgeSlot.dataset.downRate, "1.00");
+
+card.setConfig({ type: "custom:zimaos-card", network_style: "fiber", network_speed_mode: "off" });
+card.hass = mockHass;
+assert.ok(bridgeSlot.className.includes("bridge-static"));
 
 card.disconnectedCallback();
 console.log("ALL ZIMAOS CARD JS TESTS PASSED");

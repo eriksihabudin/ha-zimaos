@@ -1,5 +1,5 @@
 /**
- * ZimaOS Command Center Card & Visual Editor (v2.1.1)
+ * ZimaOS Command Center Card & Visual Editor (v2.2.0)
  * Complete Material Design 3 Expressive (m3.material.io) &
  * Material Web (material-components/material-web) ground-up architecture:
  * - Authentic M3 Neutral Surface Container hierarchy & Expressive color roles
@@ -15,7 +15,7 @@
 const DOMAIN = "zimaos";
 const CARD_TAG = "zimaos-card";
 const EDITOR_TAG = "zimaos-card-editor";
-const CARD_VERSION = "2.1.1";
+const CARD_VERSION = "2.2.0";
 
 const DEFAULT_CONFIG = {
   type: `custom:${CARD_TAG}`,
@@ -23,6 +23,8 @@ const DEFAULT_CONFIG = {
   device_id: "",
   color_theme: "auto",
   theme_mode: "auto",
+  network_style: "fiber",
+  network_speed_mode: "realtime",
   layout: "tabbed",
   default_tab: "overview",
   animations: true,
@@ -42,6 +44,21 @@ const COLOR_THEMES = {
   amber: { label: "Warm Amber", swatch: "#d97706" },
   rose: { label: "Rose Coral", swatch: "#e11d48" },
   monochrome: { label: "Monochrome", swatch: "#475569" },
+};
+
+const NETWORK_STYLES = {
+  fiber: "Fiber-Optic",
+  ethernet: "Ethernet",
+  spectrum: "Spectrum",
+  rail: "Rail + Pill",
+  wavy: "Wavy M3",
+  none: "Sembunyikan",
+};
+
+const NETWORK_SPEED_MODES = {
+  realtime: "Realtime",
+  constant: "Konstan",
+  off: "Statis",
 };
 
 function _parseColorLuminance(cssColor) {
@@ -373,6 +390,7 @@ function _uiIconSvg(name, cls = "") {
     raid: '<path d="M4 5h16a2 2 0 0 1 2 2v3H2V7a2 2 0 0 1 2-2zm-2 7h20v5a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-5zm4 2v2h4v-2H6zm10 0v2h2v-2h-2z" fill="currentColor"/>',
     usb: '<path d="M15 7v4h1v2h-3V5h2l-3-4-3 4h2v8H8v-2.07c.7-.37 1.2-1.08 1.2-1.93a2.2 2.2 0 1 0-4.4 0c0 .85.5 1.56 1.2 1.93V13a2 2 0 0 0 2 2h3v3.05A2 2 0 1 0 14 20a2 2 0 0 0-1-1.95V15h3a2 2 0 0 0 2-2v-2h1V7h-4z" fill="currentColor"/>',
     host: '<path d="M4 3h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm0 11h16a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2zm2-8v3h3V6H6zm0 10v2h3v-2H6z" fill="currentColor"/>',
+    globe: '<path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm6.93 6h-2.95a15.65 15.65 0 0 0-1.38-3.56A8.03 8.03 0 0 1 18.93 8zM12 4.04c.83 1.2 1.48 2.53 1.91 3.96h-3.82c.43-1.43 1.08-2.76 1.91-3.96zM4.26 14C4.1 13.36 4 12.69 4 12s.1-1.36.26-2h3.38c-.08.66-.14 1.32-.14 2s.06 1.34.14 2H4.26zm.81 2h2.95a15.65 15.65 0 0 0 1.38 3.56A8.03 8.03 0 0 1 5.07 16zm2.95-8H5.07a8.03 8.03 0 0 1 4.33-3.56A15.65 15.65 0 0 0 8.02 8zM12 19.96c-.83-1.2-1.48-2.53-1.91-3.96h3.82c-.43 1.43-1.08 2.76-1.91 3.96zM14.34 14H9.66c-.09-.66-.16-1.32-.16-2s.07-1.35.16-2h4.68c.09.65.16 1.32.16 2s-.07 1.34-.16 2zm.25 5.56c.6-1.11 1.06-2.31 1.38-3.56h2.95a8.03 8.03 0 0 1-4.33 3.56zM16.36 14c.08-.66.14-1.32.14-2s-.06-1.34-.14-2h3.38c.16.64.26 1.31.26 2s-.1 1.36-.26 2h-3.38z" fill="currentColor"/>',
   };
   return `<svg class="ui-ico ${cls}" viewBox="0 0 24 24" aria-hidden="true">${icons[name] || ""}</svg>`;
 }
@@ -519,18 +537,136 @@ function _m3ProgressBarHtml(pct, tone = "primary", wavy = true) {
   `;
 }
 
-function _wavyBridgeHtml() {
-  const topWave = _buildWavePath(540, 6, 2.1, 10);
-  const botWave = _buildWavePath(540, 14, 1.9, 10);
+function _calcFlowMetrics(mbps, speedMode = "realtime") {
+  const v = Math.max(0, _num(mbps, 0) || 0);
+  if (speedMode === "off") {
+    return { rate: 0, amp: 0.48, op: 0.72, idle: false, dur: "2.20s" };
+  }
+  if (speedMode === "constant") {
+    return { rate: 1.0, amp: 0.68, op: 0.92, idle: false, dur: "2.20s" };
+  }
+  if (v < 0.05) {
+    return { rate: 0.22, amp: 0.22, op: 0.34, idle: true, dur: "6.40s" };
+  }
+  const norm = Math.min(1, Math.log10(1 + v * 2.5) / 3.4);
+  const rate = Number((0.45 + norm * 3.15).toFixed(2));
+  const amp = Number((0.34 + norm * 0.66).toFixed(2));
+  const op = Number((0.52 + norm * 0.48).toFixed(2));
+  const dur = `${(2.2 / rate).toFixed(2)}s`;
+  return { rate, amp, op, idle: false, dur };
+}
+
+const _SPECTRUM_WEIGHTS = [
+  0.24, 0.36, 0.54, 0.72, 0.88, 0.96, 0.80, 0.60, 0.42, 0.32, 0.50,
+  0.70, 0.92, 1.00, 0.84, 0.62, 0.44, 0.34, 0.54, 0.76, 0.86, 0.48,
+];
+
+function _networkBridgeHtml(style) {
+  if (style === "none") return "";
+
+  if (style === "ethernet") {
+    return `
+      <span class="bridge-pill"><span class="bridge-led down"></span> NAS</span>
+      <div class="bridge-track fade-mask">
+        <svg class="eth-svg" viewBox="0 0 320 22" preserveAspectRatio="none" aria-hidden="true">
+          <line class="eth-dash down" x1="0" y1="6" x2="320" y2="6" stroke="var(--md-sys-color-primary)" stroke-opacity="0.34" stroke-width="1.5" stroke-dasharray="4 6" />
+          <line class="eth-dash up" x1="0" y1="16" x2="320" y2="16" stroke="var(--md-sys-color-tertiary)" stroke-opacity="0.34" stroke-width="1.5" stroke-dasharray="4 6" />
+          <g class="eth-chev down" fill="none" stroke="var(--md-sys-color-primary)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M 152,3 L 148,6 L 152,9" opacity="1.0" />
+            <path d="M 160,3 L 156,6 L 160,9" opacity="0.65" />
+            <path d="M 168,3 L 164,6 L 168,9" opacity="0.32" />
+          </g>
+          <g class="eth-chev down lag" fill="none" stroke="var(--md-sys-color-primary)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M 152,3 L 148,6 L 152,9" opacity="1.0" />
+            <path d="M 160,3 L 156,6 L 160,9" opacity="0.65" />
+            <path d="M 168,3 L 164,6 L 168,9" opacity="0.32" />
+          </g>
+          <g class="eth-chev up" fill="none" stroke="var(--md-sys-color-tertiary)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M 152,13 L 156,16 L 152,19" opacity="0.32" />
+            <path d="M 160,13 L 164,16 L 160,19" opacity="0.65" />
+            <path d="M 168,13 L 172,16 L 168,19" opacity="1.0" />
+          </g>
+          <g class="eth-chev up lag" fill="none" stroke="var(--md-sys-color-tertiary)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M 152,13 L 156,16 L 152,19" opacity="0.32" />
+            <path d="M 160,13 L 164,16 L 160,19" opacity="0.65" />
+            <path d="M 168,13 L 172,16 L 168,19" opacity="1.0" />
+          </g>
+        </svg>
+      </div>
+      <span class="bridge-pill alt">Jaringan <span class="bridge-led up"></span></span>
+    `;
+  }
+
+  if (style === "spectrum") {
+    const n = _SPECTRUM_WEIGHTS.length;
+    const barsHtml = _SPECTRUM_WEIGHTS.map((w, idx) => {
+      const edge = Math.min(idx, n - 1 - idx);
+      const edgeOp = edge === 0 ? 0.48 : (edge === 1 ? 0.72 : 0.94);
+      const barMin = (w * 0.28).toFixed(2);
+      const barMax = Math.min(1, w * 0.95).toFixed(2);
+      const delay = `${(-idx * 0.14).toFixed(2)}s`;
+      const toneCls = idx % 2 === 0 ? "down" : "up";
+      return `<span class="sp-bar ${toneCls}" style="--bar-rest:${w};--bar-min:${barMin};--bar-max:${barMax};--bar-delay:${delay};opacity:${edgeOp}"></span>`;
+    }).join("");
+    return `
+      <span class="bridge-pill">${_uiIconSvg("host", "bridge-ico")} NAS</span>
+      <div class="bridge-track">
+        <div class="sp-wrap">${barsHtml}</div>
+      </div>
+      <span class="bridge-pill alt">${_uiIconSvg("globe", "bridge-ico")} Jaringan</span>
+    `;
+  }
+
+  if (style === "rail") {
+    return `
+      <span class="bridge-pill">${_uiIconSvg("host", "bridge-ico")} NAS</span>
+      <div class="mid-track">
+        <div class="mid-side fade-mask">
+          <div class="fiber-rail"><span class="rail-bead down"></span></div>
+          <div class="fiber-rail"><span class="rail-bead up"></span></div>
+        </div>
+        <span class="mid-pill"><span class="mid-accent">&harr;</span><span class="mid-pill-val">LAN</span></span>
+        <div class="mid-side fade-mask">
+          <div class="fiber-rail"><span class="rail-bead down lag"></span></div>
+          <div class="fiber-rail"><span class="rail-bead up lag"></span></div>
+        </div>
+      </div>
+      <span class="bridge-pill alt">${_uiIconSvg("globe", "bridge-ico")} Jaringan</span>
+    `;
+  }
+
+  if (style === "wavy") {
+    const topWave = _buildWavePath(540, 6.5, 1.5, 13);
+    const botWave = _buildWavePath(540, 14.5, 1.5, 13);
+    return `
+      <span class="bridge-pill">NAS</span>
+      <div class="bridge-track fade-mask">
+        <svg class="bridge-line" viewBox="0 0 540 20" preserveAspectRatio="none" aria-hidden="true">
+          <path d="${topWave}" fill="none" stroke="var(--md-sys-color-primary)" stroke-opacity="0.46" stroke-width="1.9" stroke-linecap="round" class="bridge-wave down"/>
+          <path d="${botWave}" fill="none" stroke="var(--md-sys-color-tertiary)" stroke-opacity="0.46" stroke-width="1.9" stroke-linecap="round" class="bridge-wave-rev up"/>
+        </svg>
+        <span class="wavy-cap down"></span>
+        <span class="wavy-cap up"></span>
+      </div>
+      <span class="bridge-pill alt">Jaringan</span>
+    `;
+  }
+
   return `
-    <div class="bridge-track">
-      <svg class="bridge-line" viewBox="0 0 540 20" preserveAspectRatio="none" aria-hidden="true">
-        <path d="${topWave}" fill="none" stroke="var(--md-sys-color-primary)" stroke-opacity="0.48" stroke-width="2.2" stroke-linecap="round" class="bridge-wave"/>
-        <path d="${botWave}" fill="none" stroke="var(--md-sys-color-tertiary)" stroke-opacity="0.48" stroke-width="2.0" stroke-linecap="round" class="bridge-wave-rev"/>
-      </svg>
-      <span class="bridge-dot down"></span>
-      <span class="bridge-dot up"></span>
+    <span class="bridge-pill">${_uiIconSvg("host", "bridge-ico")} NAS</span>
+    <div class="bridge-track fade-mask">
+      <div class="fiber-lanes">
+        <div class="fiber-rail">
+          <span class="fiber-comet down"><span class="comet-head"></span></span>
+          <span class="fiber-comet down lag"><span class="comet-head"></span></span>
+        </div>
+        <div class="fiber-rail">
+          <span class="fiber-comet up"><span class="comet-head"></span></span>
+          <span class="fiber-comet up lag"><span class="comet-head"></span></span>
+        </div>
+      </div>
     </div>
+    <span class="bridge-pill alt">${_uiIconSvg("globe", "bridge-ico")} Jaringan</span>
   `;
 }
 
@@ -801,8 +937,18 @@ const CARD_CSS = `
   @keyframes zmM3NavPillIn { from { transform: scaleX(0.45); opacity: 0.35; } to { transform: scaleX(1); opacity: 1; } }
   @keyframes zmM3TabSpring { from { opacity: 0; transform: translateY(10px) scale(0.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
   @keyframes zmM3WaveSlide { from { transform: translateX(0); } to { transform: translateX(-20px); } }
-  @keyframes zmM3Photon { 0% { left: 2%; opacity: 0; } 12% { opacity: 1; } 88% { opacity: 1; } 100% { left: 96%; opacity: 0; } }
-  @keyframes zmM3PhotonUp { 0% { left: 96%; opacity: 0; } 12% { opacity: 0.95; } 88% { opacity: 0.95; } 100% { left: 2%; opacity: 0; } }
+  @keyframes zmFlowDownComet { 0% { left: 100%; opacity: 0; } 12% { opacity: var(--flow-down-op, 0.92); } 88% { opacity: var(--flow-down-op, 0.92); } 100% { left: -46px; opacity: 0; } }
+  @keyframes zmFlowUpComet { 0% { left: -46px; opacity: 0; } 12% { opacity: var(--flow-up-op, 0.90); } 88% { opacity: var(--flow-up-op, 0.90); } 100% { left: 100%; opacity: 0; } }
+  @keyframes zmFlowDownDash { from { stroke-dashoffset: 0; } to { stroke-dashoffset: 40; } }
+  @keyframes zmFlowUpDash { from { stroke-dashoffset: 40; } to { stroke-dashoffset: 0; } }
+  @keyframes zmFlowDownChev { 0% { transform: translateX(170px); opacity: 0; } 14% { opacity: var(--flow-down-op, 0.95); } 86% { opacity: var(--flow-down-op, 0.95); } 100% { transform: translateX(-170px); opacity: 0; } }
+  @keyframes zmFlowUpChev { 0% { transform: translateX(-170px); opacity: 0; } 14% { opacity: var(--flow-up-op, 0.95); } 86% { opacity: var(--flow-up-op, 0.95); } 100% { transform: translateX(170px); opacity: 0; } }
+  @keyframes zmFlowSpecBar { 0%, 100% { transform: scaleY(calc(0.24 + var(--bar-min, 0.14) * var(--flow-amp, 0.7))); } 50% { transform: scaleY(calc(0.24 + var(--bar-max, 0.76) * var(--flow-amp, 0.7))); } }
+  @keyframes zmFlowDownBead { 0% { left: 104%; opacity: 0; } 15% { opacity: var(--flow-down-op, 0.95); } 85% { opacity: var(--flow-down-op, 0.95); } 100% { left: -8px; opacity: 0; } }
+  @keyframes zmFlowUpBead { 0% { left: -8px; opacity: 0; } 15% { opacity: var(--flow-up-op, 0.95); } 85% { opacity: var(--flow-up-op, 0.95); } 100% { left: 104%; opacity: 0; } }
+  @keyframes zmFlowDownWave { from { transform: translateX(0); } to { transform: translateX(-26px); } }
+  @keyframes zmFlowUpWave { from { transform: translateX(-26px); } to { transform: translateX(0); } }
+  @keyframes zmFlowLedPulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.42; transform: scale(0.84); } }
   @keyframes zmM3DotPing { 0%, 100% { transform: scale(0.92); opacity: 0.3; } 50% { transform: scale(1.55); opacity: 0.08; } }
   @keyframes zmM3SpringIn { from { opacity: 0; transform: translateY(-6px) scale(0.96); } to { opacity: 1; transform: translateY(0) scale(1); } }
   @keyframes zmM3RippleGrow { from { transform: scale(0); opacity: var(--md-ripple-pressed-opacity); } to { transform: scale(2.5); opacity: var(--md-ripple-pressed-opacity); } }
@@ -1073,23 +1219,134 @@ const CARD_CSS = `
     display: flex; align-items: center; gap: 10px; margin-bottom: 10px; padding: 6px 10px;
     border-radius: var(--md-sys-shape-corner-full);
     background: var(--md-sys-color-surface-container);
+    border: 1px solid var(--md-sys-color-outline-variant);
+    min-height: 36px; box-sizing: border-box;
   }
+  .flow-bridge.bridge-static * { animation: none !important; }
   .bridge-pill {
+    display: inline-flex; align-items: center; gap: 5px;
     padding: 3px 10px; border-radius: var(--md-sys-shape-corner-full);
     background: var(--md-sys-color-primary-container); color: var(--md-sys-color-on-primary-container);
-    font-size: 10.5px; font-weight: 800;
+    font-size: 10.5px; font-weight: 800; flex-shrink: 0; white-space: nowrap;
   }
   .bridge-pill.alt {
     background: var(--md-sys-color-surface-container-highest);
     color: var(--md-sys-color-on-surface);
   }
-  .bridge-track { position: relative; flex: 1; height: 20px; min-width: 50px; overflow: hidden; display: flex; align-items: center; }
+  .bridge-ico { width: 12px; height: 12px; vertical-align: 0; }
+  .bridge-track { position: relative; flex: 1; height: 22px; min-width: 50px; overflow: hidden; display: flex; align-items: center; }
+  .fade-mask {
+    -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 10%, #000 90%, transparent 100%);
+    mask-image: linear-gradient(90deg, transparent 0%, #000 10%, #000 90%, transparent 100%);
+  }
+
+  /* Opsi 1: Fiber-Optic Packet Stream */
+  .fiber-lanes {
+    width: 100%; height: 18px;
+    display: flex; flex-direction: column; justify-content: space-between; padding: 3px 0;
+  }
+  .fiber-rail {
+    position: relative; width: 100%; height: 2px; border-radius: var(--md-sys-shape-corner-full);
+    background: color-mix(in srgb, var(--md-sys-color-on-surface) 14%, transparent);
+  }
+  .fiber-comet {
+    position: absolute; top: 50%; transform: translateY(-50%);
+    height: 4px; border-radius: var(--md-sys-shape-corner-full);
+    display: flex; align-items: center;
+  }
+  .fiber-comet.down {
+    width: 44px; left: 14%; justify-content: flex-start;
+    background: linear-gradient(270deg, transparent 0%, var(--md-sys-color-primary) 100%);
+    animation: zmFlowDownComet var(--flow-down-base, 2.2s) linear infinite;
+  }
+  .fiber-comet.down.lag { left: 58%; animation-delay: calc(var(--flow-down-base, 2.2s) * -0.5); }
+  .fiber-comet.up {
+    width: 40px; left: 32%; justify-content: flex-end;
+    background: linear-gradient(90deg, transparent 0%, var(--md-sys-color-tertiary) 100%);
+    animation: zmFlowUpComet var(--flow-up-base, 2.2s) linear infinite;
+  }
+  .fiber-comet.up.lag { left: 74%; animation-delay: calc(var(--flow-up-base, 2.2s) * -0.5); }
+  .comet-head { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
+  .fiber-comet.down .comet-head { background: var(--md-sys-color-primary); box-shadow: 0 0 6px var(--md-sys-color-primary); }
+  .fiber-comet.up .comet-head { background: var(--md-sys-color-tertiary); box-shadow: 0 0 6px var(--md-sys-color-tertiary); }
+  .flow-bridge.is-down-idle .fiber-comet.down { opacity: 0.34; }
+  .flow-bridge.is-up-idle .fiber-comet.up { opacity: 0.34; }
+
+  /* Opsi 2: Ethernet Chevron Link */
+  .bridge-led {
+    width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0;
+    background: var(--md-sys-color-success);
+    box-shadow: 0 0 5px var(--md-sys-color-success);
+    animation: zmFlowLedPulse var(--flow-spec-base, 1.4s) ease-in-out infinite;
+  }
+  .flow-bridge.is-down-idle .bridge-led.down,
+  .flow-bridge.is-up-idle .bridge-led.up {
+    animation: none; opacity: 0.42; box-shadow: none;
+  }
+  .eth-svg { width: 100%; height: 22px; display: block; }
+  .eth-dash.down { animation: zmFlowDownDash var(--flow-down-base, 2.2s) linear infinite; }
+  .eth-dash.up { animation: zmFlowUpDash var(--flow-up-base, 2.2s) linear infinite; }
+  .eth-chev.down { transform: translateX(-80px); animation: zmFlowDownChev var(--flow-down-base, 2.2s) linear infinite; }
+  .eth-chev.down.lag { transform: translateX(65px); animation-delay: calc(var(--flow-down-base, 2.2s) * -0.5); }
+  .eth-chev.up { transform: translateX(-65px); animation: zmFlowUpChev var(--flow-up-base, 2.2s) linear infinite; }
+  .eth-chev.up.lag { transform: translateX(80px); animation-delay: calc(var(--flow-up-base, 2.2s) * -0.5); }
+
+  /* Opsi 3: M3 Spectrum / Pulse Bars */
+  .sp-wrap {
+    width: 100%; height: 22px; padding: 0 4px; box-sizing: border-box;
+    display: flex; align-items: center; justify-content: space-between; gap: 3px;
+  }
+  .sp-bar {
+    flex: 1; max-width: 6px; height: 20px; border-radius: var(--md-sys-shape-corner-full);
+    transform-origin: center; transform: scaleY(var(--bar-rest, 0.5));
+    animation: zmFlowSpecBar var(--flow-spec-base, 1.8s) ease-in-out var(--bar-delay, 0s) infinite;
+  }
+  .sp-bar.down { background: var(--md-sys-color-primary); }
+  .sp-bar.up { background: var(--md-sys-color-tertiary); }
+
+  /* Opsi 4: Clean Rail + Live Pill */
+  .mid-track { position: relative; flex: 1; height: 22px; display: flex; align-items: center; min-width: 50px; overflow: hidden; }
+  .mid-side { position: relative; flex: 1; height: 16px; display: flex; flex-direction: column; justify-content: space-between; padding: 3px 0; min-width: 20px; }
+  .mid-pill {
+    padding: 2px 9px; border-radius: var(--md-sys-shape-corner-full);
+    background: var(--md-sys-color-surface-container-lowest);
+    border: 1px solid var(--md-sys-color-outline-variant);
+    color: var(--md-sys-color-on-surface-variant);
+    font-size: 10px; font-weight: 800; display: inline-flex; align-items: center; gap: 4px;
+    white-space: nowrap; flex-shrink: 0; margin: 0 4px; z-index: 2;
+  }
+  .mid-accent { color: var(--md-sys-color-primary); }
+  .rail-bead {
+    position: absolute; top: 50%; transform: translateY(-50%);
+    width: 7px; height: 7px; border-radius: 50%;
+  }
+  .rail-bead.down {
+    left: 28%; background: var(--md-sys-color-primary); box-shadow: 0 0 6px var(--md-sys-color-primary);
+    animation: zmFlowDownBead var(--flow-down-base, 2.2s) linear infinite;
+  }
+  .rail-bead.down.lag { left: 58%; animation-delay: calc(var(--flow-down-base, 2.2s) * -0.5); }
+  .rail-bead.up {
+    left: 64%; background: var(--md-sys-color-tertiary); box-shadow: 0 0 6px var(--md-sys-color-tertiary);
+    animation: zmFlowUpBead var(--flow-up-base, 2.2s) linear infinite;
+  }
+  .rail-bead.up.lag { left: 30%; animation-delay: calc(var(--flow-up-base, 2.2s) * -0.5); }
+
+  /* Opsi 5: Wavy M3 Refined */
   .bridge-line { width: 540px; max-width: none; height: 20px; flex-shrink: 0; }
-  .bridge-wave { animation: zmM3WaveSlide 1.2s linear infinite; }
-  .bridge-wave-rev { animation: zmM3WaveSlide 1.5s linear infinite reverse; }
-  .bridge-dot { position: absolute; width: 6px; height: 6px; border-radius: 50%; transform: translate(-50%, -50%); }
-  .bridge-dot.down { top: 6px; left: 26%; background: var(--md-sys-color-primary); animation: zmM3Photon var(--flow-speed, 1.5s) linear infinite; }
-  .bridge-dot.up { top: 14px; left: 74%; background: var(--md-sys-color-tertiary); animation: zmM3PhotonUp var(--flow-up-speed, 2.2s) linear infinite; }
+  .bridge-wave { animation: zmFlowDownWave var(--flow-down-base, 2.2s) linear infinite; }
+  .bridge-wave-rev { animation: zmFlowUpWave var(--flow-up-base, 2.2s) linear infinite; }
+  .wavy-cap {
+    position: absolute; transform: translate(-50%, -50%);
+    width: 22px; height: 4px; border-radius: var(--md-sys-shape-corner-full);
+  }
+  .wavy-cap.down {
+    top: 7px; left: 24%; background: var(--md-sys-color-primary); opacity: 0.9;
+    animation: zmFlowDownBead var(--flow-down-base, 2.2s) linear infinite;
+  }
+  .wavy-cap.up {
+    top: 15px; left: 68%; background: var(--md-sys-color-tertiary); opacity: 0.9;
+    animation: zmFlowUpBead var(--flow-up-base, 2.2s) linear infinite;
+  }
   .spark-dot-halo { transform-box: fill-box; transform-origin: center; animation: zmM3DotPing 2s ease-in-out infinite; }
 
   .traffic-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
@@ -1593,7 +1850,13 @@ class ZimaOSCard extends HTMLElement {
 
         <div id="tab-overview" class="tab-panel">
           <div id="sec-resources" class="section"></div>
-          <div id="sec-network" class="section"></div>
+          <div id="sec-network-wrap" class="section">
+            <div class="section-title"><span>Traffic Jaringan Live</span><span id="net-iface-meta" class="section-meta">LAN</span></div>
+            <div class="net-shell">
+              <div id="net-bridge-slot" class="flow-bridge"></div>
+              <div id="sec-network" class="traffic-grid"></div>
+            </div>
+          </div>
           <div id="sec-bays" class="section"></div>
           <div id="sec-stats" class="section"></div>
         </div>
@@ -1993,13 +2256,83 @@ class ZimaOSCard extends HTMLElement {
     });
   }
 
+  _syncNetworkBridgeMotion(bridgeSlot, netStyle, speedMode, downVal, upVal, ifaces) {
+    if (!bridgeSlot) return;
+    const effectiveMode = this._config.animations === false ? "off" : speedMode;
+    const downM = _calcFlowMetrics(downVal, effectiveMode);
+    const upM = _calcFlowMetrics(upVal, effectiveMode);
+
+    const classes = ["flow-bridge", `style-${netStyle}`];
+    if (effectiveMode === "off") classes.push("bridge-static");
+    if (downM.idle) classes.push("is-down-idle");
+    if (upM.idle) classes.push("is-up-idle");
+    if (downM.idle && upM.idle) classes.push("is-idle");
+    const nextCls = classes.join(" ");
+    if (bridgeSlot.className !== nextCls) bridgeSlot.className = nextCls;
+
+    if (bridgeSlot.dataset) {
+      bridgeSlot.dataset.netStyle = netStyle;
+      bridgeSlot.dataset.speedMode = effectiveMode;
+      bridgeSlot.dataset.downRate = downM.rate.toFixed(2);
+      bridgeSlot.dataset.upRate = upM.rate.toFixed(2);
+    }
+
+    if (bridgeSlot.style && typeof bridgeSlot.style.setProperty === "function") {
+      const combAmp = Math.max(downM.amp, upM.amp).toFixed(2);
+      bridgeSlot.style.setProperty("--flow-amp", combAmp);
+      bridgeSlot.style.setProperty("--flow-down-op", String(downM.op));
+      bridgeSlot.style.setProperty("--flow-up-op", String(upM.op));
+
+      if (typeof bridgeSlot.getAnimations === "function" && effectiveMode !== "off") {
+        bridgeSlot.style.setProperty("--flow-down-base", "2.20s");
+        bridgeSlot.style.setProperty("--flow-up-base", "2.20s");
+        bridgeSlot.style.setProperty("--flow-spec-base", "1.80s");
+        const combRate = Math.max(downM.rate, upM.rate);
+        for (const anim of bridgeSlot.getAnimations({ subtree: true })) {
+          const name = String(anim.animationName || "");
+          try {
+            if (name.startsWith("zmFlowDown")) {
+              anim.playbackRate = downM.rate;
+            } else if (name.startsWith("zmFlowUp")) {
+              anim.playbackRate = upM.rate;
+            } else if (name.startsWith("zmFlowSpec") || name.startsWith("zmFlowLed")) {
+              anim.playbackRate = combRate;
+            }
+          } catch (_err) {
+            // Defensive guard across partial Web Animations implementations
+          }
+        }
+      } else {
+        bridgeSlot.style.setProperty("--flow-down-base", downM.dur);
+        bridgeSlot.style.setProperty("--flow-up-base", upM.dur);
+        const combDur = Math.min(parseFloat(downM.dur), parseFloat(upM.dur));
+        bridgeSlot.style.setProperty("--flow-spec-base", `${Math.max(0.45, combDur).toFixed(2)}s`);
+      }
+    }
+
+    if (netStyle === "rail" && typeof bridgeSlot.querySelector === "function") {
+      const pillVal = bridgeSlot.querySelector(".mid-pill-val");
+      if (pillVal) {
+        const shortIface = String(ifaces || "LAN").split(",")[0].trim() || "LAN";
+        const total = (downVal || 0) + (upVal || 0);
+        const label = (downVal === null && upVal === null)
+          ? shortIface
+          : (total < 0.05
+              ? `${shortIface} • Idle`
+              : `${shortIface} • ${total >= 10 ? total.toFixed(0) : total.toFixed(1)} Mbps`);
+        if (pillVal.textContent !== label) pillVal.textContent = label;
+      }
+    }
+  }
+
   _renderNetwork(data) {
-    const el = this.shadowRoot.getElementById("sec-network");
+    const wrap = this.shadowRoot.getElementById("sec-network-wrap");
+    if (!wrap) return;
     if (this._config.show_network === false) {
-      el.classList.add("hidden");
+      wrap.classList.add("hidden");
       return;
     }
-    el.classList.remove("hidden");
+    wrap.classList.remove("hidden");
 
     const downVal = data.netDownload ? _num(data.netDownload.state) : null;
     const upVal = data.netUpload ? _num(data.netUpload.state) : null;
@@ -2009,30 +2342,33 @@ class ZimaOSCard extends HTMLElement {
 
     const rawIfaces = data.netDownload && data.netDownload.attributes && data.netDownload.attributes.interfaces;
     const ifaces = (Array.isArray(rawIfaces) ? rawIfaces : []).join(", ") || "LAN";
-    const downDur = `${Math.max(0.55, Math.min(2.6, 2.5 / Math.sqrt(Math.max(0.4, downVal || 0.4)))).toFixed(2)}s`;
-    const upDur = `${Math.max(0.65, Math.min(2.8, 2.6 / Math.sqrt(Math.max(0.3, upVal || 0.3)))).toFixed(2)}s`;
+    const metaEl = this.shadowRoot.getElementById("net-iface-meta");
+    if (metaEl && metaEl.textContent !== ifaces) metaEl.textContent = ifaces;
 
-    const fp = `${downVal}|${upVal}|${ifaces}|${this._downHistory.join(",")}|${this._upHistory.join(",")}`;
+    const netStyle = NETWORK_STYLES[this._config.network_style] ? this._config.network_style : "fiber";
+    const speedMode = NETWORK_SPEED_MODES[this._config.network_speed_mode] ? this._config.network_speed_mode : "realtime";
+    const bridgeSlot = this.shadowRoot.getElementById("net-bridge-slot");
+    if (bridgeSlot) {
+      if (netStyle === "none") {
+        bridgeSlot.classList.add("hidden");
+      } else {
+        bridgeSlot.classList.remove("hidden");
+        this._setSectionHtml("net-bridge-slot", "netBridge", netStyle, () => _networkBridgeHtml(netStyle));
+        this._syncNetworkBridgeMotion(bridgeSlot, netStyle, speedMode, downVal, upVal, ifaces);
+      }
+    }
+
+    const fp = `${downVal}|${upVal}|${this._downHistory.join(",")}|${this._upHistory.join(",")}`;
     this._setSectionHtml("sec-network", "network", fp, () => `
-      <div class="section-title"><span>Traffic Jaringan Live</span><span class="section-meta">${_esc(ifaces)}</span></div>
-      <div class="net-shell">
-        <div class="flow-bridge" style="--flow-speed:${downDur};--flow-up-speed:${upDur}">
-          <span class="bridge-pill">NAS</span>
-          ${_wavyBridgeHtml()}
-          <span class="bridge-pill alt">Jaringan</span>
-        </div>
-        <div class="traffic-grid">
-          <div class="flow-card down">
-            <div class="flow-head"><span class="flow-lbl">${_uiIconSvg("down")} Download</span><span class="flow-peak">Maks ${this._peakDown.toFixed(1)}</span></div>
-            <div class="flow-val">${downVal !== null ? downVal.toFixed(2) : "--"}<span class="flow-unit">Mbit/s</span></div>
-            ${_smoothSparkSvg(this._downHistory, "var(--md-sys-color-primary)", "zmDownGrad")}
-          </div>
-          <div class="flow-card up">
-            <div class="flow-head"><span class="flow-lbl">${_uiIconSvg("up")} Upload</span><span class="flow-peak">Maks ${this._peakUp.toFixed(1)}</span></div>
-            <div class="flow-val">${upVal !== null ? upVal.toFixed(2) : "--"}<span class="flow-unit">Mbit/s</span></div>
-            ${_smoothSparkSvg(this._upHistory, "var(--md-sys-color-tertiary)", "zmUpGrad")}
-          </div>
-        </div>
+      <div class="flow-card down">
+        <div class="flow-head"><span class="flow-lbl">${_uiIconSvg("down")} Download</span><span class="flow-peak">Maks ${this._peakDown.toFixed(1)}</span></div>
+        <div class="flow-val">${downVal !== null ? downVal.toFixed(2) : "--"}<span class="flow-unit">Mbit/s</span></div>
+        ${_smoothSparkSvg(this._downHistory, "var(--md-sys-color-primary)", "zmDownGrad")}
+      </div>
+      <div class="flow-card up">
+        <div class="flow-head"><span class="flow-lbl">${_uiIconSvg("up")} Upload</span><span class="flow-peak">Maks ${this._peakUp.toFixed(1)}</span></div>
+        <div class="flow-val">${upVal !== null ? upVal.toFixed(2) : "--"}<span class="flow-unit">Mbit/s</span></div>
+        ${_smoothSparkSvg(this._upHistory, "var(--md-sys-color-tertiary)", "zmUpGrad")}
       </div>
     `);
   }
@@ -2929,6 +3265,20 @@ class ZimaOSCardEditor extends HTMLElement {
             </select>
           </div>
         </div>
+        <div class="grid-2">
+          <div class="ed-field">
+            <label for="ed-net-style">Gaya Jaringan</label>
+            <select id="ed-net-style">
+              ${Object.entries(NETWORK_STYLES).map(([k, lbl]) => `<option value="${_esc(k)}">${_esc(lbl)}</option>`).join("")}
+            </select>
+          </div>
+          <div class="ed-field">
+            <label for="ed-net-speed">Animasi Trafik</label>
+            <select id="ed-net-speed">
+              ${Object.entries(NETWORK_SPEED_MODES).map(([k, lbl]) => `<option value="${_esc(k)}">${_esc(lbl)}</option>`).join("")}
+            </select>
+          </div>
+        </div>
         <div class="ed-field">
           <label for="ed-max">Maksimal Aplikasi Ditampilkan</label>
           <input id="ed-max" type="number" min="1" max="60" />
@@ -2983,6 +3333,14 @@ class ZimaOSCardEditor extends HTMLElement {
     });
     root.getElementById("ed-theme-mode").addEventListener("change", (e) => {
       this._emit({ ...this._config, theme_mode: e.target.value });
+      this._sync();
+    });
+    root.getElementById("ed-net-style").addEventListener("change", (e) => {
+      this._emit({ ...this._config, network_style: e.target.value });
+      this._sync();
+    });
+    root.getElementById("ed-net-speed").addEventListener("change", (e) => {
+      this._emit({ ...this._config, network_speed_mode: e.target.value });
       this._sync();
     });
     root.getElementById("ed-max").addEventListener("change", (e) => {
@@ -3049,6 +3407,18 @@ class ZimaOSCardEditor extends HTMLElement {
     if (modeEl && active !== modeEl) {
       const nextMode = ["auto", "dark", "light"].includes(c.theme_mode) ? c.theme_mode : "auto";
       if (modeEl.value !== nextMode) modeEl.value = nextMode;
+    }
+
+    const netStyleEl = root.getElementById("ed-net-style");
+    if (netStyleEl && active !== netStyleEl) {
+      const nextNetStyle = NETWORK_STYLES[c.network_style] ? c.network_style : "fiber";
+      if (netStyleEl.value !== nextNetStyle) netStyleEl.value = nextNetStyle;
+    }
+
+    const netSpeedEl = root.getElementById("ed-net-speed");
+    if (netSpeedEl && active !== netSpeedEl) {
+      const nextNetSpeed = NETWORK_SPEED_MODES[c.network_speed_mode] ? c.network_speed_mode : "realtime";
+      if (netSpeedEl.value !== nextNetSpeed) netSpeedEl.value = nextNetSpeed;
     }
 
     const maxEl = root.getElementById("ed-max");

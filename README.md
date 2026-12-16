@@ -5,7 +5,7 @@
 # ZimaOS untuk Home Assistant
 
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg?style=for-the-badge)](https://github.com/hacs/integration)
-[![Version](https://img.shields.io/badge/Version-2.1.1-2ea44f.svg?style=for-the-badge)](https://github.com/eriksihabudin/ha-zimaos)
+[![Version](https://img.shields.io/badge/Version-2.2.0-2ea44f.svg?style=for-the-badge)](https://github.com/eriksihabudin/ha-zimaos)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=for-the-badge)](LICENSE)
 
 Integrasi **100% lokal** (*local polling*) untuk NAS **ZimaOS** (ZimaCube, ZimaBoard, ZimaBlade, maupun server x86_64/ARM berbasis ZimaOS/CasaOS) ke Home Assistant melalui REST API lokal (`/v1` & `/v2`).
@@ -38,7 +38,7 @@ Integrasi **100% lokal** (*local polling*) untuk NAS **ZimaOS** (ZimaCube, ZimaB
 
 ---
 
-## 🧩 Struktur & Kategori Entitas Home Assistant (`v2.1.1`)
+## 🧩 Struktur & Kategori Entitas Home Assistant (`v2.2.0`)
 
 Entitas yang opsional (seperti suhu CPU jika hardware tidak melaporkannya, GPU, UPS, RAID, ZVM Virtual Machine, atau SMB) **hanya dibuat otomatis bila endpoint/hardware tersedia** agar dashboard bersih tanpa entitas `Unknown`.
 
@@ -84,16 +84,17 @@ Integrasi ini otomatis mendaftarkan Lovelace Custom Card interaktif & **Visual E
 ### Cara Memasang Card
 1. Setelah install/update dan restart Home Assistant, lakukan **Hard Refresh (`Ctrl+Shift+R`)** pada browser atau bersihkan cache Companion App.
 2. Buka Dashboard → **Edit Dashboard** → **+ Add Card** → cari **`ZimaOS Command Center Card`**.
-3. *(Khusus mode Dashboard YAML manual strict)*: tambahkan resource `/zimaos/zimaos-card.js?v=2.1.1` dengan tipe `module`.
+3. *(Khusus mode Dashboard YAML manual strict)*: tambahkan resource `/zimaos/zimaos-card.js?v=2.2.0` dengan tipe `module`.
 
-### Fitur Utama Card (`v2.1.1` — Harmonious M3 Tonal & Material Web)
+### Fitur Utama Card (`v2.2.0` — Harmonious M3 Tonal & Selectable Network Flow)
 - **Harmoni Tema Home Assistant & 7 Preset Warna:** Memakai hierarki netral *Surface Container* M3 (`surface-container-lowest` hingga `highest`) dengan satu keluarga aksen tonal senada agar menyatu alami di Dark Mode maupun Light Mode Home Assistant — lengkap dengan 7 pilihan **Tema Warna** (`Auto HA`, `ZimaOS Blue`, `Teal Ocean`, `Violet Indigo`, `Warm Amber`, `Rose Coral`, `Monochrome Slate`) serta **Mode Tema** (`Otomatis`, `Gelap`, `Terang`) dan token status semantik (`Success`, `Warning`, `Error`) berkontras tinggi.
+- **6 Gaya Network Flow Bridge & Animasi Real-Time:** Pemilih visual `network_style` (**Fiber-Optic**, **Ethernet**, **Spectrum**, **Rail + Pill**, **Wavy M3**, atau **Sembunyikan**) serta `network_speed_mode` (**Realtime** menyesuaikan kecepatan Download/Upload Mbit/s tanpa stutter lewat `playbackRate`, **Konstan**, atau **Statis**) lengkap dengan grafik sparkline.
 - **Editorial Hero Banner & M3 Navigation Bar:** Kartu hero bertingkat dengan status *eyebrow pill*, emblem NAS *12-lobed scalloped cookie*, banner update *soft-burst*, serta bilah **Material 3 Navigation Bar** dengan indikator pill memantul (*spring physics*).
-- **Asymmetric Compute Bento & Wavy Progress Indicators:** Tata letak bento asimetris menampilkan **Wavy Circular Progress Ring** pada CPU, **Wavy & Flat Linear Progress** berjeda dengan *stop dot* pada Memori & Storage, serta aliran sinusoidal jaringan dua arah + grafik sparkline.
-- **Shape-Shifting Drive Bays:** Visual slot drive NAS dengan *Shape Library* M3 (`clover4`, `squircle`) yang bermorfosis menjadi `cookie12` saat dipilih untuk membuka **Drive Inspector**.
+- **Asymmetric Compute Bento & Wavy Progress Indicators:** Tata letak bento asimetris menampilkan **Wavy Circular Progress Ring** pada CPU serta **Wavy & Flat Linear Progress** berjeda dengan *stop dot* pada Memori & Storage.
+- **Shape-Shifting Drive Bays:** Visual slot drive NAS dengan *Shape Library* M3 (`clover4`, `squircle`) yang bermorfosis menjadi `cookie12` saat dipilih untuk membuka **Drive Inspector** (kapasitas, tipe interface, suhu, jam nyala & SSD wear).
 - **Segmented Lists, Connected Filters & M3 Switches (`52×32px`):** Kotak pencarian pill `44px`, grup tombol filter ber-centang dinamis, **Segmented Lists** rapi khas M3 Expressive pada tab Aplikasi, Storage, dan Sistem, serta switch `@material/web` bertangani centang elastis.
 - **Inline M3 Power Confirmation Sheet:** Tombol **Segarkan Data** & **Deep API Probe**, serta kontrol **Reboot / Matikan NAS** yang memunculkan lembar konfirmasi M3 bertombol **Batal** / **Konfirmasi** agar aman dari sentuhan tak sengaja.
-- **Filled Material 3 Visual Card Editor:** Editor konfigurasi dengan *filled text fields / selects* (termasuk pemilih **Tema Warna** + **Mode Tema**) dan toggle *segmented switch list* yang menjaga fokus input tetap stabil saat HA mengirim update state.
+- **Filled Material 3 Visual Card Editor:** Editor konfigurasi dengan *filled text fields / selects* (termasuk **Tema Warna**, **Mode Tema**, **Gaya Jaringan**, dan **Animasi Trafik**) serta toggle *segmented switch list* yang menjaga fokus input tetap stabil saat HA mengirim update state.
 
 ### Opsi Konfigurasi YAML Card
 ```yaml
@@ -101,6 +102,8 @@ type: custom:zimaos-card
 title: ZimaOS NAS
 color_theme: auto
 theme_mode: auto
+network_style: fiber
+network_speed_mode: realtime
 layout: tabbed
 default_tab: overview
 animations: true
@@ -118,6 +121,8 @@ max_apps: 12
 | `device_id` | *otomatis* | ID perangkat ZimaOS di HA (opsional jika hanya ada 1 NAS). |
 | `color_theme` | `auto` | Preset aksen warna: `auto` (ikut tema HA), `zimaos`, `teal`, `violet`, `amber`, `rose`, atau `monochrome`. |
 | `theme_mode` | `auto` | Mode terang/gelap: `auto` (ikut tema HA), `dark`, atau `light`. |
+| `network_style` | `fiber` | Gaya bridge trafik jaringan: `fiber`, `ethernet`, `spectrum`, `rail`, `wavy`, atau `none` (sembunyikan). |
+| `network_speed_mode` | `realtime` | Kecepatan animasi trafik: `realtime` (sesuai Mbit/s live), `constant`, atau `off` (statis). |
 | `layout` | `tabbed` | `tabbed` (4 tab rapi) atau `stacked` (semua panel terbuka). |
 | `default_tab` | `overview` | Tab awal: `overview`, `apps`, `storage`, atau `system`. |
 | `animations` | `true` | Aktifkan animasi aliran trafik jaringan, LED bay, dan transisi UI. |
