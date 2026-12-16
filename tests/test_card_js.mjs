@@ -247,11 +247,14 @@ assert.ok(sr.getElementById("sec-network").innerHTML.includes("85.20"));
 assert.ok(sr.getElementById("sec-bays").innerHTML.includes("sda"));
 assert.ok(sr.getElementById("sec-storage").innerHTML.includes("RAID1"));
 
-// Material 3 Expressive tokens, wavy progress bar, scalloped cookie emblem & M3 switch handle
+// Material 3 Expressive v2.0.0 + Material Web anatomy checks
 const shadowStyle = sr.innerHTML;
 assert.ok(shadowStyle.includes("--md-sys-motion-spring-fast-spatial"));
 assert.ok(shadowStyle.includes("--md-sys-color-surface-container"));
 assert.ok(sr.getElementById("sec-header").innerHTML.includes("nas-cookie-bg"));
+assert.ok(sr.getElementById("tab-bar").innerHTML.includes("m3-nav-pill"));
+assert.ok(sr.getElementById("sec-resources").innerHTML.includes("wavy-ring-arc"));
+assert.ok(sr.getElementById("sec-storage").innerHTML.includes("m3-seg-list"));
 assert.ok(sr.getElementById("sec-storage").innerHTML.includes("m3-wave-svg"));
 assert.ok(sr.getElementById("sec-storage").innerHTML.includes("m3-stop-dot"));
 assert.ok(sr.getElementById("sec-apps").innerHTML.includes("tg-thumb"));
@@ -293,10 +296,16 @@ const updateCall = serviceCalls.pop();
 assert.equal(updateCall.service, "update_app");
 assert.equal(updateCall.data.app_id, "plex");
 
-// 2-step safe reboot & shutdown
+// 2-step safe reboot & shutdown + M3 inline confirmation sheet cancel
 const rebootBtn = { dataset: { action: "reboot" } };
 card._handleClick({ target: { closest: () => rebootBtn } });
 assert.equal(serviceCalls.length, 0);
+assert.equal(card._rebootPending, true);
+assert.ok(sr.getElementById("sec-system").innerHTML.includes("m3-dialog-card"));
+card._handleClick({ target: { closest: () => ({ dataset: { action: "cancel-power" } }) } });
+assert.equal(card._rebootPending, false);
+assert.ok(!sr.getElementById("sec-system").innerHTML.includes("m3-dialog-card"));
+card._handleClick({ target: { closest: () => rebootBtn } });
 assert.equal(card._rebootPending, true);
 card._handleClick({ target: { closest: () => rebootBtn } });
 assert.equal(serviceCalls.pop().data.entity_id, "button.z_reboot");

@@ -1,7 +1,7 @@
 # ZimaOS untuk Home Assistant
 
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg?style=for-the-badge)](https://github.com/hacs/integration)
-[![Version](https://img.shields.io/badge/Version-1.1.0-2ea44f.svg?style=for-the-badge)](https://github.com/eriksihabudin/ha-zimaos)
+[![Version](https://img.shields.io/badge/Version-2.0.0-2ea44f.svg?style=for-the-badge)](https://github.com/eriksihabudin/ha-zimaos)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=for-the-badge)](LICENSE)
 
 Integrasi **100% lokal** (*local polling*) untuk NAS **ZimaOS** (ZimaCube, ZimaBoard, ZimaBlade, maupun server x86_64/ARM berbasis ZimaOS/CasaOS) ke Home Assistant melalui REST API lokal (`/v1` & `/v2`).
@@ -34,7 +34,7 @@ Integrasi **100% lokal** (*local polling*) untuk NAS **ZimaOS** (ZimaCube, ZimaB
 
 ---
 
-## 🧩 Struktur & Kategori Entitas Home Assistant (`v1.1.0`)
+## 🧩 Struktur & Kategori Entitas Home Assistant (`v2.0.0`)
 
 Entitas yang opsional (seperti suhu CPU jika hardware tidak melaporkannya, GPU, UPS, RAID, ZVM Virtual Machine, atau SMB) **hanya dibuat otomatis bila endpoint/hardware tersedia** agar dashboard bersih tanpa entitas `Unknown`.
 
@@ -80,16 +80,16 @@ Integrasi ini otomatis mendaftarkan Lovelace Custom Card interaktif & **Visual E
 ### Cara Memasang Card
 1. Setelah install/update dan restart Home Assistant, lakukan **Hard Refresh (`Ctrl+Shift+R`)** pada browser atau bersihkan cache Companion App.
 2. Buka Dashboard → **Edit Dashboard** → **+ Add Card** → cari **`ZimaOS Command Center Card`**.
-3. *(Khusus mode Dashboard YAML manual strict)*: tambahkan resource `/zimaos/zimaos-card.js?v=1.1.0` dengan tipe `module`.
+3. *(Khusus mode Dashboard YAML manual strict)*: tambahkan resource `/zimaos/zimaos-card.js?v=2.0.0` dengan tipe `module`.
 
-### Fitur Utama Card (`v1.1.0` — Material Design 3 Expressive)
-- **Material Design 3 Expressive (`m3.material.io`):** Sistem warna *dynamic tonal surface containers* otomatis mengikuti tema terang/gelap Home Assistant, dengan fisik animasi **M3 Expressive Spring Motion** dan *shape morphing* halus di setiap interaksi.
-- **Scalloped Cookie Hero Header & Pill Nav Bar:** Emblem NAS berbentuk *10-lobed scalloped cookie* yang berputar lembut, chip metadata bersih, pill status `Online`/`Offline`, serta bilah navigasi *floating stadium pill*.
-- **Gapped Thick Radial Gauges & Wavy Network Pipeline:** Indikator sirkular tebal bergaya M3 Expressive dengan *track gap* untuk CPU, Memori, dan Storage + aliran sinusoidal dua arah dan grafik sparkline halus.
-- **Shape-Morphing Drive Bay Inspector:** Visual slot drive NAS yang berubah bentuk (*morph*) saat dipilih untuk menampilkan **Drive Inspector** inline.
-- **Tab Aplikasi (Connected Filter Group & M3 Switches):** Grup tombol filter terhubung khas M3 Expressive, kotak pencarian pill, kontrol Docker (Start / Stop / Restart / Update / Buka Web UI), serta **Switch M3 dengan ikon centang dinamis**.
-- **Tab Penyimpanan (Wavy Linear Progress Indicators):** Bar kapasitas pool/volume bergelombang (**M3 Wavy Progress Indicator**) lengkap dengan *stop dot*, kartu RAID array, daftar disk fisik S.M.A.R.T., serta toggle **USB Auto-Mount**.
-- **Tab Sistem (Kontrol Daya & Diagnostik):** Informasi hardware lengkap, status GPU / UPS / ZVM / SMB, grup tombol tonal **Segarkan Data** & **Deep API Probe**, serta tombol **Reboot / Matikan NAS 2-langkah** yang aman dari sentuhan tak sengaja.
+### Fitur Utama Card (`v2.0.0` — Material Design 3 Expressive & Material Web)
+- **Material 3 Surface Hierarchy & Token Material Web:** Menggunakan sistem peran warna netral *Surface Container* bertingkat (`surface-container-lowest` hingga `highest`), warna aksen kontainer ekspresif (`primary`/`secondary`/`tertiary`), token komponen `@material/web`, *focus ring* aksesibilitas, serta *hold-ripple* interaktif.
+- **Editorial Hero Banner & M3 Navigation Bar:** Kartu hero bertingkat dengan status *eyebrow pill*, emblem NAS *12-lobed scalloped cookie*, banner update *soft-burst*, serta bilah **Material 3 Navigation Bar** dengan indikator pill memantul (*spring physics*).
+- **Asymmetric Compute Bento & Wavy Progress Indicators:** Tata letak bento asimetris menampilkan **Wavy Circular Progress Ring** pada CPU, **Wavy & Flat Linear Progress** berjeda dengan *stop dot* pada Memori & Storage, serta aliran sinusoidal jaringan dua arah + grafik sparkline.
+- **Shape-Shifting Drive Bays:** Visual slot drive NAS dengan *Shape Library* M3 (`clover4`, `squircle`) yang bermorfosis menjadi `cookie12` saat dipilih untuk membuka **Drive Inspector**.
+- **Segmented Lists, Connected Filters & M3 Switches (`52×32px`):** Kotak pencarian pill `44px`, grup tombol filter ber-centang dinamis, **Segmented Lists** rapi khas M3 Expressive pada tab Aplikasi, Storage, dan Sistem, serta switch `@material/web` bertangani centang elastis.
+- **Inline M3 Power Confirmation Sheet:** Tombol **Segarkan Data** & **Deep API Probe**, serta kontrol **Reboot / Matikan NAS** yang memunculkan lembar konfirmasi M3 bertombol **Batal** / **Konfirmasi** agar aman dari sentuhan tak sengaja.
+- **Filled Material 3 Visual Card Editor:** Editor konfigurasi dengan *filled text fields / selects* bertanda fokus bawah M3 dan toggle *segmented switch list*.
 
 ### Opsi Konfigurasi YAML Card
 ```yaml
