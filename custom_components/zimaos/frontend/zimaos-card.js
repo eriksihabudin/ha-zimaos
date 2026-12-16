@@ -1,7 +1,8 @@
 /**
  * ZimaOS Interactive Command Center Card & Visual Editor
- * Zero-dependency vanilla JS Web Component with per-section fingerprint diffing
- * and full Home Assistant dark/light theme support.
+ * Redesigned with Material Design 3 (M3) Expressive tokens:
+ * spring physics, shape morphing, tonal surface containers,
+ * wavy progress indicators, and scalloped cookie motifs.
  */
 
 (() => {
@@ -10,7 +11,7 @@
 const DOMAIN = "zimaos";
 const CARD_TAG = "zimaos-card";
 const EDITOR_TAG = "zimaos-card-editor";
-const CARD_VERSION = "1.0.3";
+const CARD_VERSION = "1.1.0";
 
 const DEFAULT_CONFIG = {
   type: `custom:${CARD_TAG}`,
@@ -276,6 +277,8 @@ function _uiIconSvg(name, cls = "") {
     probe: '<path d="M15.5 14h-.79l-.28-.27a6.5 6.5 0 1 0-.7.7l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9z" fill="currentColor"/>',
     down: '<path d="M11 4h2v10.2l3.6-3.6L18 12l-6 6-6-6 1.4-1.4 3.6 3.6V4z" fill="currentColor"/>',
     up: '<path d="M11 20h2V9.8l3.6 3.6L18 12l-6-6-6 6 1.4 1.4 3.6-3.6V20z" fill="currentColor"/>',
+    check: '<path d="M9.55 17.65 4.9 13l1.4-1.4 3.25 3.25 7.45-7.45 1.4 1.4-8.85 8.85Z" fill="currentColor"/>',
+    off: '<path d="M7 11h10v2H7v-2z" fill="currentColor"/>',
   };
   return `<svg class="ui-ico ${cls}" viewBox="0 0 24 24" aria-hidden="true">${icons[name] || ""}</svg>`;
 }
@@ -290,30 +293,51 @@ function _tabIconSvg(tabId) {
   return svgs[tabId] || "";
 }
 
+function _scallopedCookiePath(cx = 24, cy = 24, rBase = 20.0, amp = 2.2, lobes = 10) {
+  const steps = 60;
+  const pts = [];
+  for (let i = 0; i < steps; i += 1) {
+    const theta = (i / steps) * Math.PI * 2;
+    const r = rBase + amp * Math.cos(lobes * theta);
+    pts.push([cx + r * Math.cos(theta), cy + r * Math.sin(theta)]);
+  }
+  const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  const start = mid(pts[steps - 1], pts[0]);
+  let d = `M ${start[0].toFixed(2)},${start[1].toFixed(2)}`;
+  for (let i = 0; i < steps; i += 1) {
+    const curr = pts[i];
+    const next = pts[(i + 1) % steps];
+    const m = mid(curr, next);
+    d += ` Q ${curr[0].toFixed(2)},${curr[1].toFixed(2)} ${m[0].toFixed(2)},${m[1].toFixed(2)}`;
+  }
+  return `${d} Z`;
+}
+
+const _COOKIE_PATH = _scallopedCookiePath();
+
 function _nasSvg(online) {
+  const containerFill = online ? "var(--md-sys-color-primary-container)" : "var(--md-sys-color-error-container)";
+  const strokeColor = online ? "var(--md-sys-color-on-primary-container)" : "var(--md-sys-color-on-error-container)";
+  const statusDot = online ? "var(--md-sys-color-secondary)" : "var(--md-sys-color-error)";
   return `
-    <svg class="nas-badge" viewBox="0 0 42 42" aria-hidden="true">
-      <defs>
-        <linearGradient id="zimaBadgeGrad" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stop-color="${online ? "#0284c7" : "#64748b"}"/>
-          <stop offset="100%" stop-color="${online ? "#06b6d4" : "#475569"}"/>
-        </linearGradient>
-      </defs>
-      <rect x="2" y="2" width="38" height="38" rx="11" fill="url(#zimaBadgeGrad)"/>
-      <rect x="10" y="9" width="22" height="24" rx="4" fill="rgba(255,255,255,0.95)"/>
-      <path d="M14 14 H28 L14 24 H28" fill="none" stroke="${online ? "#0284c7" : "#475569"}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-      <circle cx="26.5" cy="28.5" r="1.7" fill="${online ? "#10b981" : "#ef4444"}"/>
+    <svg class="nas-badge" viewBox="0 0 48 48" aria-hidden="true">
+      <g class="nas-cookie-bg">
+        <path d="${_COOKIE_PATH}" fill="${containerFill}" />
+      </g>
+      <path d="M17.5 17 H30.5 L17.5 31 H30.5" fill="none" stroke="${strokeColor}" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="38" cy="10" r="4.8" fill="var(--md-sys-color-surface)" />
+      <circle cx="38" cy="10" r="3.2" fill="${statusDot}" />
     </svg>
   `;
 }
 
-function _driveBaySvg(color, active) {
+function _driveBaySvg(toneColor, active) {
   return `
-    <svg class="bay-svg" viewBox="0 0 36 28" aria-hidden="true">
-      <rect x="2" y="2" width="32" height="24" rx="4" fill="rgba(15,23,42,0.78)" stroke="${color}" stroke-width="1.5"/>
-      <rect x="6" y="6" width="24" height="5" rx="1.5" fill="rgba(2,6,23,0.9)"/>
-      <rect x="6" y="14" width="16" height="4" rx="1.2" fill="rgba(148,163,184,0.22)"/>
-      <circle cx="27" cy="16" r="2" fill="${active ? color : "#64748b"}"/>
+    <svg class="bay-svg" viewBox="0 0 40 28" aria-hidden="true">
+      <rect x="2" y="2" width="36" height="24" rx="7" fill="var(--md-sys-color-surface-container-highest)" stroke="${toneColor}" stroke-width="1.8"/>
+      <rect x="7" y="7" width="26" height="5" rx="2.5" fill="var(--md-sys-color-outline-variant)"/>
+      <rect x="7" y="15" width="16" height="5" rx="2.5" fill="var(--md-sys-color-outline-variant)"/>
+      <circle cx="30" cy="17.5" r="2.6" fill="${active ? toneColor : "var(--md-sys-color-on-surface-variant)"}"/>
     </svg>
   `;
 }
@@ -321,12 +345,12 @@ function _driveBaySvg(color, active) {
 function _smoothSparkSvg(values, stroke, fillId) {
   const pts = values.length >= 2 ? values : [0, ...(values.length ? values : [0])];
   const w = 160;
-  const h = 38;
+  const h = 40;
   const max = Math.max(1, ...pts);
   const step = w / Math.max(1, pts.length - 1);
   const coords = pts.map((v, i) => ({
     x: i * step,
-    y: h - 5 - (Math.max(0, v) / max) * (h - 10),
+    y: h - 6 - (Math.max(0, v) / max) * (h - 12),
   }));
 
   let linePath = `M ${coords[0].x.toFixed(1)},${coords[0].y.toFixed(1)}`;
@@ -343,31 +367,58 @@ function _smoothSparkSvg(values, stroke, fillId) {
     <svg class="spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true">
       <defs>
         <linearGradient id="${fillId}" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="${stroke}" stop-opacity="0.32" />
-          <stop offset="100%" stop-color="${stroke}" stop-opacity="0.01" />
+          <stop offset="0%" stop-color="${stroke}" stop-opacity="0.28" />
+          <stop offset="100%" stop-color="${stroke}" stop-opacity="0.02" />
         </linearGradient>
       </defs>
       <path d="${areaPath}" fill="url(#${fillId})" />
-      <path d="${linePath}" fill="none" stroke="${stroke}" stroke-width="2.1" stroke-linecap="round" />
-      <circle class="spark-dot-halo" cx="${last.x.toFixed(1)}" cy="${last.y.toFixed(1)}" r="5.5" fill="${stroke}" opacity="0.22" />
-      <circle cx="${last.x.toFixed(1)}" cy="${last.y.toFixed(1)}" r="2.7" fill="${stroke}" />
+      <path d="${linePath}" fill="none" stroke="${stroke}" stroke-width="2.5" stroke-linecap="round" />
+      <circle class="spark-dot-halo" cx="${last.x.toFixed(1)}" cy="${last.y.toFixed(1)}" r="6" fill="${stroke}" opacity="0.24" />
+      <circle cx="${last.x.toFixed(1)}" cy="${last.y.toFixed(1)}" r="3.2" fill="${stroke}" />
     </svg>
   `;
 }
 
-function _radialGaugeSvg(pct, label, sub, color) {
-  const r = 20;
+function _radialGaugeSvg(pct, label, sub, tone) {
+  const r = 24;
   const circ = 2 * Math.PI * r;
-  const safe = pct === null ? 0 : Math.max(0, Math.min(100, pct));
-  const offset = circ * (1 - safe / 100);
+  const strokeVar = `var(--tone-${tone}, var(--md-sys-color-primary))`;
+  const trackVar = `var(--md-sys-color-outline-variant)`;
+
+  let trackSvg = `<circle cx="32" cy="32" r="${r}" fill="none" stroke="${trackVar}" stroke-width="6" />`;
+  let activeSvg = "";
+
+  if (pct !== null) {
+    const safe = Math.max(0, Math.min(100, pct));
+    const activeLen = (safe / 100) * circ;
+    if (safe >= 96) {
+      trackSvg = "";
+      activeSvg = `<circle class="gauge-arc" cx="32" cy="32" r="${r}" fill="none" stroke="${strokeVar}" stroke-width="6"
+        stroke-linecap="round" stroke-dasharray="${circ.toFixed(2)}" stroke-dashoffset="${(circ * (1 - safe / 100)).toFixed(2)}"
+        transform="rotate(-90 32 32)" />`;
+    } else if (safe <= 2) {
+      activeSvg = `<circle cx="32" cy="${32 - r}" r="3" fill="${strokeVar}" />`;
+    } else {
+      const gap = 9;
+      const inactiveLen = circ - activeLen - gap * 2;
+      const startDeg = -90 + ((activeLen + gap) / circ) * 360;
+      trackSvg = inactiveLen > 2
+        ? `<circle cx="32" cy="32" r="${r}" fill="none" stroke="${trackVar}" stroke-width="6"
+            stroke-linecap="round" stroke-dasharray="${inactiveLen.toFixed(2)} ${circ.toFixed(2)}"
+            transform="rotate(${startDeg.toFixed(2)} 32 32)" />`
+        : "";
+      activeSvg = `<circle class="gauge-arc" cx="32" cy="32" r="${r}" fill="none" stroke="${strokeVar}" stroke-width="6"
+        stroke-linecap="round" stroke-dasharray="${activeLen.toFixed(2)} ${circ.toFixed(2)}"
+        transform="rotate(-90 32 32)" />`;
+    }
+  }
+
   return `
-    <div class="gauge-card">
+    <div class="gauge-card tone-${_esc(tone)}">
       <div class="gauge-wrap">
-        <svg class="gauge-svg" viewBox="0 0 52 52" aria-hidden="true">
-          <circle cx="26" cy="26" r="${r}" fill="none" stroke="rgba(148,163,184,0.18)" stroke-width="4.5" />
-          <circle class="gauge-arc" cx="26" cy="26" r="${r}" fill="none" stroke="${color}" stroke-width="4.5"
-            stroke-linecap="round" stroke-dasharray="${circ.toFixed(2)}" stroke-dashoffset="${offset.toFixed(2)}"
-            transform="rotate(-90 26 26)" />
+        <svg class="gauge-svg" viewBox="0 0 64 64" aria-hidden="true">
+          ${trackSvg}
+          ${activeSvg}
         </svg>
         <div class="gauge-text">
           <div class="gauge-val">${pct !== null ? `${Math.round(pct)}%` : "--"}</div>
@@ -379,306 +430,665 @@ function _radialGaugeSvg(pct, label, sub, color) {
   `;
 }
 
+function _buildWavePath(totalW = 540, cy = 7, amp = 2.6, halfPeriod = 10) {
+  let d = `M 0,${cy}`;
+  const count = Math.ceil(totalW / halfPeriod);
+  for (let i = 0; i < count; i += 1) {
+    const xEnd = (i + 1) * halfPeriod;
+    const xCtrl = i * halfPeriod + halfPeriod / 2;
+    const yCtrl = i % 2 === 0 ? cy - amp : cy + amp;
+    d += ` Q ${xCtrl},${yCtrl} ${xEnd},${cy}`;
+  }
+  return d;
+}
+
+const _WAVY_LINEAR_PATH = _buildWavePath(540, 7, 2.5, 10);
+
+function _wavyBarHtml(pct, tone = "primary") {
+  const safe = Math.max(0, Math.min(100, _num(pct, 0)));
+  const showRest = safe < 97;
+  const clipStyle = safe <= 0
+    ? "width:0;display:none"
+    : (showRest ? `width:calc(${safe.toFixed(1)}% - 3px)` : "width:100%");
+  return `
+    <div class="m3-wavy-bar tone-${_esc(tone)}">
+      <div class="m3-wave-clip" style="${clipStyle}">
+        <svg class="m3-wave-svg" viewBox="0 0 540 14" preserveAspectRatio="none" aria-hidden="true">
+          <path d="${_WAVY_LINEAR_PATH}" fill="none" stroke="currentColor" stroke-width="4.2" stroke-linecap="round" />
+        </svg>
+      </div>
+      ${showRest ? `<div class="m3-track-rest"><span class="m3-stop-dot"></span></div>` : ""}
+    </div>
+  `;
+}
+
+function _wavyBridgeHtml() {
+  const topWave = _buildWavePath(540, 6, 2.2, 10);
+  const botWave = _buildWavePath(540, 14, 2.0, 10);
+  return `
+    <div class="bridge-track">
+      <svg class="bridge-line" viewBox="0 0 540 20" preserveAspectRatio="none" aria-hidden="true">
+        <path d="${topWave}" fill="none" stroke="var(--md-sys-color-primary)" stroke-opacity="0.45" stroke-width="2.2" stroke-linecap="round" class="bridge-wave"/>
+        <path d="${botWave}" fill="none" stroke="var(--md-sys-color-tertiary)" stroke-opacity="0.45" stroke-width="2.0" stroke-linecap="round" class="bridge-wave-rev"/>
+      </svg>
+      <span class="bridge-dot down"></span>
+      <span class="bridge-dot up"></span>
+    </div>
+  `;
+}
+
+function _m3SwitchHtml(isOn, attrsStr) {
+  return `
+    <button class="tg-btn ${isOn ? "on" : ""}" ${attrsStr}>
+      <span class="tg-track">
+        <span class="tg-thumb">
+          ${_uiIconSvg(isOn ? "check" : "off", "tg-ico")}
+        </span>
+      </span>
+    </button>
+  `;
+}
+
 const CARD_CSS = `
   :host {
     display: block;
-    --zm-bg: var(--ha-card-background, var(--card-background-color, #ffffff));
-    --zm-text: var(--primary-text-color, #1e293b);
-    --zm-muted: var(--secondary-text-color, #64748b);
-    --zm-border: var(--divider-color, rgba(148, 163, 184, 0.22));
-    --zm-surface: var(--secondary-background-color, rgba(148, 163, 184, 0.08));
-    --zm-accent: var(--primary-color, #0ea5e9);
-    --zm-down: #06b6d4;
-    --zm-up: #6366f1;
-    --zm-ok: #10b981;
-    --zm-warn: #f59e0b;
-    --zm-bad: #ef4444;
+
+    /* Dynamic M3 Expressive Color Tokens derived from HA Theme */
+    --md-sys-color-primary: var(--primary-color, #0b57d0);
+    --md-sys-color-surface: var(--ha-card-background, var(--card-background-color, #fef7ff));
+    --md-sys-color-on-surface: var(--primary-text-color, #1d1b20);
+    --md-sys-color-on-surface-variant: var(--secondary-text-color, #49454f);
+    --md-sys-color-outline: color-mix(in srgb, var(--md-sys-color-on-surface) 38%, transparent);
+    --md-sys-color-outline-variant: color-mix(in srgb, var(--md-sys-color-on-surface) 14%, transparent);
+
+    --md-sys-color-surface-container-low: color-mix(in srgb, var(--md-sys-color-surface) 94%, var(--md-sys-color-primary) 6%);
+    --md-sys-color-surface-container: color-mix(in srgb, var(--md-sys-color-surface) 89%, var(--md-sys-color-primary) 11%);
+    --md-sys-color-surface-container-high: color-mix(in srgb, var(--md-sys-color-surface) 82%, var(--md-sys-color-primary) 18%);
+    --md-sys-color-surface-container-highest: color-mix(in srgb, var(--md-sys-color-surface) 75%, var(--md-sys-color-primary) 25%);
+
+    --md-sys-color-primary-container: color-mix(in srgb, var(--md-sys-color-primary) 24%, var(--md-sys-color-surface));
+    --md-sys-color-on-primary-container: color-mix(in srgb, var(--md-sys-color-primary) 55%, var(--md-sys-color-on-surface));
+    --md-sys-color-primary-filled: color-mix(in srgb, var(--md-sys-color-primary) 82%, #002847);
+    --md-sys-color-on-primary: #ffffff;
+
+    --md-sys-color-secondary: #0f9d8a;
+    --md-sys-color-secondary-container: color-mix(in srgb, var(--md-sys-color-secondary) 20%, var(--md-sys-color-surface));
+    --md-sys-color-on-secondary-container: color-mix(in srgb, var(--md-sys-color-secondary) 55%, var(--md-sys-color-on-surface));
+
+    --md-sys-color-tertiary: #7c5dfa;
+    --md-sys-color-tertiary-container: color-mix(in srgb, var(--md-sys-color-tertiary) 20%, var(--md-sys-color-surface));
+    --md-sys-color-on-tertiary-container: color-mix(in srgb, var(--md-sys-color-tertiary) 55%, var(--md-sys-color-on-surface));
+
+    --md-sys-color-warning: #d97706;
+    --md-sys-color-warning-container: color-mix(in srgb, var(--md-sys-color-warning) 22%, var(--md-sys-color-surface));
+    --md-sys-color-on-warning-container: color-mix(in srgb, var(--md-sys-color-warning) 62%, var(--md-sys-color-on-surface));
+
+    --md-sys-color-error: #dc3545;
+    --md-sys-color-error-container: color-mix(in srgb, var(--md-sys-color-error) 20%, var(--md-sys-color-surface));
+    --md-sys-color-on-error-container: color-mix(in srgb, var(--md-sys-color-error) 58%, var(--md-sys-color-on-surface));
+
+    /* M3 Expressive Motion Physics Spring Tokens (m3.material.io) */
+    --md-sys-motion-spring-fast-spatial: cubic-bezier(0.42, 1.67, 0.21, 0.90);
+    --md-sys-motion-spring-default-spatial: cubic-bezier(0.38, 1.21, 0.22, 1.00);
+    --md-sys-motion-spring-slow-spatial: cubic-bezier(0.39, 1.29, 0.35, 0.98);
+    --md-sys-motion-spring-fast-effects: cubic-bezier(0.31, 0.94, 0.34, 1.00);
+    --md-sys-motion-spring-default-effects: cubic-bezier(0.34, 0.80, 0.34, 1.00);
+    --md-sys-motion-spring-slow-effects: cubic-bezier(0.34, 0.88, 0.34, 1.00);
+
+    /* M3 Expressive Shape Scale */
+    --md-sys-shape-corner-small: 10px;
+    --md-sys-shape-corner-medium: 16px;
+    --md-sys-shape-corner-large: 22px;
+    --md-sys-shape-corner-extra-large: 28px;
+    --md-sys-shape-corner-full: 9999px;
+
+    /* Tonal mapping shortcuts */
+    --tone-primary: var(--md-sys-color-primary);
+    --tone-secondary: var(--md-sys-color-secondary);
+    --tone-tertiary: var(--md-sys-color-tertiary);
+    --tone-warn: var(--md-sys-color-warning);
+    --tone-bad: var(--md-sys-color-error);
   }
 
-  @keyframes zmPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
-  @keyframes zmSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
-  @keyframes zmTabFade { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: translateY(0); } }
-  @keyframes zmFlowDash { to { stroke-dashoffset: -28; } }
-  @keyframes zmPhoton { 0% { transform: translateX(0px); opacity: 0; } 12% { opacity: 1; } 88% { opacity: 1; } 100% { transform: translateX(112px); opacity: 0; } }
-  @keyframes zmPhotonUp { 0% { transform: translateX(0px); opacity: 0; } 12% { opacity: 0.95; } 88% { opacity: 0.95; } 100% { transform: translateX(-112px); opacity: 0; } }
-  @keyframes zmDotPing { 0%, 100% { transform: scale(0.95); opacity: 0.28; } 50% { transform: scale(1.45); opacity: 0.08; } }
-  @keyframes zmAura { 0%, 100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.34); } 50% { box-shadow: 0 0 0 6px rgba(16, 185, 129, 0); } }
-  @keyframes zmToastIn { from { opacity: 0; transform: translateY(-4px) scale(0.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
-  @keyframes zmDrawerIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
+  @keyframes zmM3Pulse { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.18); opacity: 0.55; } }
+  @keyframes zmM3CookieSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+  @keyframes zmM3Spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+  @keyframes zmM3TabSpring { from { opacity: 0; transform: translateY(8px) scale(0.985); } to { opacity: 1; transform: translateY(0) scale(1); } }
+  @keyframes zmM3WaveSlide { from { transform: translateX(0); } to { transform: translateX(-20px); } }
+  @keyframes zmM3FlowDash { to { stroke-dashoffset: -28; } }
+  @keyframes zmM3Photon { 0% { left: 2%; opacity: 0; } 12% { opacity: 1; } 88% { opacity: 1; } 100% { left: 96%; opacity: 0; } }
+  @keyframes zmM3PhotonUp { 0% { left: 96%; opacity: 0; } 12% { opacity: 0.95; } 88% { opacity: 0.95; } 100% { left: 2%; opacity: 0; } }
+  @keyframes zmM3DotPing { 0%, 100% { transform: scale(0.92); opacity: 0.3; } 50% { transform: scale(1.55); opacity: 0.08; } }
+  @keyframes zmM3SpringIn { from { opacity: 0; transform: translateY(-6px) scale(0.96); } to { opacity: 1; transform: translateY(0) scale(1); } }
+  @keyframes zmM3Ripple { from { transform: scale(0); opacity: 0.34; } to { transform: scale(2.6); opacity: 0; } }
 
   ha-card {
     position: relative;
     overflow: hidden;
-    background: var(--zm-bg);
-    color: var(--zm-text);
-    border-radius: var(--ha-card-border-radius, 18px);
-    padding: 16px;
-    border: 1px solid var(--zm-border);
-    box-shadow: 0 10px 28px -12px rgba(2, 6, 23, 0.32);
+    background: var(--md-sys-color-surface);
+    color: var(--md-sys-color-on-surface);
+    border-radius: var(--ha-card-border-radius, var(--md-sys-shape-corner-extra-large));
+    padding: 18px;
+    border: 1px solid var(--md-sys-color-outline-variant);
+    box-shadow: 0 2px 10px -4px color-mix(in srgb, var(--md-sys-color-on-surface) 12%, transparent);
     box-sizing: border-box;
     font-variant-numeric: tabular-nums;
-    font-family: var(--paper-font-body1_-_font-family, Roboto, "Segoe UI", "Helvetica Neue", "Liberation Sans", Arial, system-ui, sans-serif);
+    font-family: "Roboto Flex", "Google Sans", var(--paper-font-body1_-_font-family, Roboto, "Segoe UI", "Liberation Sans", Arial, system-ui, sans-serif);
   }
-  .ui-ico { width: 13px; height: 13px; flex-shrink: 0; display: inline-block; vertical-align: -2px; }
   ha-card::before {
     content: "";
     position: absolute;
     inset: 0 0 auto 0;
-    height: 124px;
-    background: radial-gradient(circle at 10% 0%, rgba(14,165,233,0.2), transparent 58%),
-                radial-gradient(circle at 55% -10%, rgba(99,102,241,0.12), transparent 55%),
-                radial-gradient(circle at 92% 0%, rgba(6,182,212,0.16), transparent 55%);
+    height: 150px;
+    background:
+      radial-gradient(circle at 8% 0%, color-mix(in srgb, var(--md-sys-color-primary-container) 78%, transparent), transparent 60%),
+      radial-gradient(circle at 92% 0%, color-mix(in srgb, var(--md-sys-color-tertiary-container) 62%, transparent), transparent 55%);
     pointer-events: none;
   }
   ha-card.is-offline::before {
-    background: radial-gradient(circle at 15% 0%, rgba(239,68,68,0.16), transparent 65%);
+    background: radial-gradient(circle at 14% 0%, color-mix(in srgb, var(--md-sys-color-error-container) 75%, transparent), transparent 65%);
   }
-  .compact { padding: 12px; }
+
+  .compact { padding: 14px; }
   .hidden { display: none !important; }
-  .section { margin-top: 14px; position: relative; }
-  .compact .section { margin-top: 10px; }
+  .section { margin-top: 16px; position: relative; }
+  .compact .section { margin-top: 12px; }
   .no-anim * { animation: none !important; transition: none !important; }
   @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 
+  .ui-ico { width: 14px; height: 14px; flex-shrink: 0; display: inline-block; vertical-align: -2px; }
+
+  .m3-ripple {
+    position: absolute;
+    border-radius: 50%;
+    background: currentColor;
+    pointer-events: none;
+    transform: scale(0);
+    animation: zmM3Ripple 450ms var(--md-sys-motion-spring-default-effects) forwards;
+  }
+
+  /* M3 Expressive Section Titles (Title Medium style, not tiny uppercase) */
   .section-title {
-    font-size: 11px;
+    font-size: 13px;
     font-weight: 700;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: var(--zm-muted);
-    margin-bottom: 8px;
+    letter-spacing: -0.01em;
+    color: var(--md-sys-color-on-surface);
+    margin-bottom: 10px;
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 8px;
+  }
+  .section-meta {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 3px 10px;
+    border-radius: var(--md-sys-shape-corner-full);
+    background: var(--md-sys-color-surface-container-high);
+    color: var(--md-sys-color-on-surface-variant);
   }
 
   .inline-toast {
-    margin-top: 8px;
-    padding: 6px 11px;
-    border-radius: 10px;
-    font-size: 11.5px;
+    margin-top: 10px;
+    padding: 8px 14px;
+    border-radius: var(--md-sys-shape-corner-full);
+    font-size: 12px;
     font-weight: 600;
-    background: rgba(14,165,233,0.14);
-    border: 1px solid rgba(14,165,233,0.35);
-    color: var(--zm-text);
-    animation: zmToastIn 0.22s ease-out;
+    background: var(--md-sys-color-primary-container);
+    color: var(--md-sys-color-on-primary-container);
+    animation: zmM3SpringIn 350ms var(--md-sys-motion-spring-fast-spatial);
   }
 
-  /* Header */
-  .hdr { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-  .hdr-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
-  .nas-badge { width: 40px; height: 40px; flex-shrink: 0; }
-  .hdr-title { font-size: 16px; font-weight: 800; letter-spacing: -0.01em; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .hdr-sub { font-size: 11px; color: var(--zm-muted); margin-top: 4px; display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+  /* M3 Expressive Hero Header */
+  .hdr { position: relative; display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+  .hdr-left { display: flex; align-items: flex-start; gap: 12px; min-width: 0; flex: 1; }
+  .nas-badge { width: 46px; height: 46px; flex-shrink: 0; overflow: visible; }
+  .nas-cookie-bg { transform-origin: 24px 24px; animation: zmM3CookieSpin 28s linear infinite; }
+  .hdr-title {
+    font-size: 19px; font-weight: 800; letter-spacing: -0.025em; line-height: 1.15;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .hdr-sub { font-size: 11px; margin-top: 6px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
   .hdr-chip {
     display: inline-flex; align-items: center; gap: 4px;
-    padding: 2px 7px; border-radius: 7px; font-size: 10.5px; font-weight: 600;
-    background: var(--zm-surface); border: 1px solid var(--zm-border); color: var(--zm-text);
+    padding: 3px 10px; border-radius: var(--md-sys-shape-corner-small); font-size: 11px; font-weight: 600;
+    background: var(--md-sys-color-surface-container-high);
+    color: var(--md-sys-color-on-surface-variant);
   }
-  .hdr-chip.warn { background: rgba(245,158,11,0.14); border-color: rgba(245,158,11,0.35); color: var(--zm-warn); }
-  .hdr-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .hdr-chip.pill { border-radius: var(--md-sys-shape-corner-full); }
+  .hdr-chip.warn {
+    border-radius: var(--md-sys-shape-corner-full);
+    background: var(--md-sys-color-warning-container);
+    color: var(--md-sys-color-on-warning-container);
+    font-weight: 700;
+  }
+  .hdr-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; padding-top: 2px; }
   .pill {
-    display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px;
-    font-size: 11.5px; font-weight: 700; background: var(--zm-surface); border: 1px solid var(--zm-border);
+    display: inline-flex; align-items: center; gap: 7px; padding: 6px 13px;
+    border-radius: var(--md-sys-shape-corner-full); font-size: 12px; font-weight: 700;
   }
-  .pill.online { color: var(--zm-ok); background: rgba(16,185,129,0.12); border-color: rgba(16,185,129,0.35); animation: zmAura 2.8s ease-in-out infinite; }
-  .pill.offline { color: var(--zm-bad); background: rgba(239,68,68,0.12); border-color: rgba(239,68,68,0.35); }
-  .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
-  .pill.online .dot { animation: zmPulse 2.4s ease-in-out infinite; }
-
-  .pill-btn {
-    cursor: pointer; border: 1px solid var(--zm-border); background: var(--zm-surface); color: var(--zm-text);
-    border-radius: 999px; padding: 5px 10px; font-size: 11.5px; font-weight: 600;
-    display: inline-flex; align-items: center; gap: 4px; transition: transform 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+  .pill.online {
+    background: var(--md-sys-color-secondary-container);
+    color: var(--md-sys-color-on-secondary-container);
   }
-  .pill-btn:hover { background: rgba(14,165,233,0.14); border-color: rgba(14,165,233,0.42); transform: translateY(-1px); }
-  .pill-btn.spinning .spin-ico { display: inline-block; animation: zmSpin 0.7s linear infinite; }
-  .pill-btn.danger-confirm { background: rgba(239,68,68,0.16); border-color: var(--zm-bad); color: var(--zm-bad); }
+  .pill.offline {
+    background: var(--md-sys-color-error-container);
+    color: var(--md-sys-color-on-error-container);
+  }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--md-sys-color-secondary); }
+  .pill.offline .dot { background: var(--md-sys-color-error); }
+  .pill.online .dot { animation: zmM3Pulse 2.4s ease-in-out infinite; }
 
-  /* Tabs */
+  /* Floating M3 Expressive Pill Navigation Bar */
   .tab-bar {
     display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px;
-    margin-top: 14px; padding: 4px; border-radius: 13px; background: var(--zm-surface); border: 1px solid var(--zm-border);
+    margin-top: 16px; padding: 5px;
+    border-radius: var(--md-sys-shape-corner-full);
+    background: var(--md-sys-color-surface-container-high);
   }
   .tab-btn {
-    border: 1px solid transparent; background: transparent; color: var(--zm-muted);
-    padding: 7px 6px; border-radius: 10px; font-size: 11.5px; font-weight: 700; cursor: pointer;
-    white-space: nowrap; display: flex; align-items: center; justify-content: center;
+    position: relative; overflow: hidden;
+    border: none; background: transparent; color: var(--md-sys-color-on-surface-variant);
+    padding: 8px 6px; border-radius: var(--md-sys-shape-corner-medium);
+    font-size: 12px; font-weight: 700; cursor: pointer; white-space: nowrap;
+    display: flex; align-items: center; justify-content: center;
+    transition:
+      border-radius 350ms var(--md-sys-motion-spring-fast-spatial),
+      transform 350ms var(--md-sys-motion-spring-fast-spatial),
+      background-color 200ms var(--md-sys-motion-spring-default-effects),
+      color 150ms var(--md-sys-motion-spring-fast-effects);
   }
-  .tab-btn-inner { display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
-  .tab-ico { width: 14px; height: 14px; flex-shrink: 0; opacity: 0.85; }
-  .tab-btn:hover { color: var(--zm-text); }
-  .tab-btn.active { background: var(--zm-bg); color: var(--zm-accent); border-color: rgba(14,165,233,0.3); box-shadow: 0 3px 10px rgba(15, 23, 42, 0.16); }
-  .tab-panel.tab-enter { animation: zmTabFade 0.18s ease-out; }
+  .tab-btn:hover {
+    background: color-mix(in srgb, var(--md-sys-color-on-surface) 8%, transparent);
+    color: var(--md-sys-color-on-surface);
+  }
+  .tab-btn:active { border-radius: 11px; transform: scale(0.95); }
+  .tab-btn.active {
+    border-radius: var(--md-sys-shape-corner-full);
+    background: var(--md-sys-color-primary-container);
+    color: var(--md-sys-color-on-primary-container);
+    box-shadow: 0 2px 6px color-mix(in srgb, var(--md-sys-color-primary) 16%, transparent);
+  }
+  .tab-btn-inner { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+  .tab-ico { width: 15px; height: 15px; flex-shrink: 0; }
+  .tab-panel.tab-enter { animation: zmM3TabSpring 480ms var(--md-sys-motion-spring-default-spatial); }
 
-  /* Gauges & Chips */
-  .res-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  /* M3 Expressive Resource Gauges */
+  .res-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
   .gauge-card {
-    background: var(--zm-surface); border: 1px solid var(--zm-border); border-radius: 12px;
-    padding: 9px 10px; display: flex; align-items: center; justify-content: space-between; min-width: 0;
+    background: var(--md-sys-color-surface-container);
+    border-radius: var(--md-sys-shape-corner-large);
+    padding: 12px 11px; display: flex; align-items: center; min-width: 0;
+    transition:
+      transform 350ms var(--md-sys-motion-spring-fast-spatial),
+      background-color 200ms var(--md-sys-motion-spring-default-effects);
   }
-  .gauge-wrap { display: flex; align-items: center; gap: 8px; min-width: 0; }
-  .gauge-svg { width: 46px; height: 46px; flex-shrink: 0; filter: drop-shadow(0 2px 6px rgba(14,165,233,0.22)); }
-  .gauge-arc { transition: stroke-dashoffset 0.6s ease; }
+  .gauge-card:hover { transform: translateY(-2px); }
+  .gauge-card.tone-primary { background: color-mix(in srgb, var(--md-sys-color-primary-container) 45%, var(--md-sys-color-surface-container)); }
+  .gauge-card.tone-secondary { background: color-mix(in srgb, var(--md-sys-color-secondary-container) 52%, var(--md-sys-color-surface-container)); }
+  .gauge-card.tone-tertiary { background: color-mix(in srgb, var(--md-sys-color-tertiary-container) 48%, var(--md-sys-color-surface-container)); }
+  .gauge-card.tone-warn { background: color-mix(in srgb, var(--md-sys-color-warning-container) 70%, var(--md-sys-color-surface-container)); }
+  .gauge-card.tone-bad { background: color-mix(in srgb, var(--md-sys-color-error-container) 75%, var(--md-sys-color-surface-container)); }
+  .gauge-wrap { display: flex; align-items: center; gap: 10px; min-width: 0; width: 100%; }
+  .gauge-svg { width: 50px; height: 50px; flex-shrink: 0; }
+  .gauge-arc { transition: stroke-dashoffset 650ms var(--md-sys-motion-spring-default-spatial); }
   .gauge-text { min-width: 0; }
-  .gauge-val { font-size: 15px; font-weight: 800; line-height: 1.1; }
-  .gauge-lbl { font-size: 11px; color: var(--zm-muted); font-weight: 700; }
-  .gauge-sub { font-size: 10px; color: var(--zm-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .gauge-val { font-size: 18px; font-weight: 800; line-height: 1.05; letter-spacing: -0.025em; }
+  .gauge-lbl { font-size: 11.5px; color: var(--md-sys-color-on-surface-variant); font-weight: 700; margin-top: 2px; }
+  .gauge-sub { font-size: 10.5px; color: var(--md-sys-color-on-surface-variant); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: 0.9; }
 
-  .hw-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .hw-chips { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 10px; }
   .hw-chip {
-    display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; border-radius: 9px;
-    background: var(--zm-surface); border: 1px solid var(--zm-border); font-size: 11px; font-weight: 600;
+    display: inline-flex; align-items: center; gap: 5px; padding: 5px 11px;
+    border-radius: var(--md-sys-shape-corner-full);
+    background: var(--md-sys-color-surface-container-high);
+    color: var(--md-sys-color-on-surface);
+    font-size: 11px; font-weight: 600;
   }
 
-  /* Network Pipeline */
+  /* M3 Expressive Wavy Network Pipeline */
   .flow-bridge {
-    display: flex; align-items: center; gap: 8px; margin-bottom: 8px; padding: 6px 10px;
-    border-radius: 10px; background: var(--zm-surface); border: 1px solid var(--zm-border);
-    font-size: 11px; font-weight: 600; color: var(--zm-muted);
+    display: flex; align-items: center; gap: 10px; margin-bottom: 10px; padding: 7px 12px;
+    border-radius: var(--md-sys-shape-corner-full);
+    background: var(--md-sys-color-surface-container);
+    font-size: 11px; font-weight: 700; color: var(--md-sys-color-on-surface-variant);
   }
-  .bridge-line { flex: 1; height: 14px; min-width: 40px; }
-  .bridge-dash { stroke-dasharray: 5 5; animation: zmFlowDash var(--flow-speed, 1.5s) linear infinite; }
-  .bridge-photon { animation: zmPhoton var(--flow-speed, 1.5s) linear infinite; }
-  .bridge-photon-up { animation: zmPhotonUp var(--flow-up-speed, 2.2s) linear infinite; }
-  .spark-dot-halo { transform-box: fill-box; transform-origin: center; animation: zmDotPing 2s ease-in-out infinite; }
+  .bridge-pill {
+    padding: 2px 9px; border-radius: var(--md-sys-shape-corner-full);
+    background: var(--md-sys-color-primary-container); color: var(--md-sys-color-on-primary-container);
+    font-size: 10.5px; font-weight: 700;
+  }
+  .bridge-pill.alt {
+    background: var(--md-sys-color-tertiary-container); color: var(--md-sys-color-on-tertiary-container);
+  }
+  .bridge-track { position: relative; flex: 1; height: 20px; min-width: 50px; overflow: hidden; display: flex; align-items: center; }
+  .bridge-line { width: 540px; max-width: none; height: 20px; flex-shrink: 0; }
+  .bridge-wave { animation: zmM3WaveSlide 1.2s linear infinite; }
+  .bridge-wave-rev { animation: zmM3WaveSlide 1.5s linear infinite reverse; }
+  .bridge-dot { position: absolute; width: 6px; height: 6px; border-radius: 50%; transform: translate(-50%, -50%); }
+  .bridge-dot.down { top: 6px; left: 26%; background: var(--md-sys-color-primary); animation: zmM3Photon var(--flow-speed, 1.5s) linear infinite; }
+  .bridge-dot.up { top: 14px; left: 74%; background: var(--md-sys-color-tertiary); animation: zmM3PhotonUp var(--flow-up-speed, 2.2s) linear infinite; }
+  .spark-dot-halo { transform-box: fill-box; transform-origin: center; animation: zmM3DotPing 2s ease-in-out infinite; }
+
   .traffic-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .flow-card {
-    background: var(--zm-surface); border: 1px solid var(--zm-border); border-radius: 13px;
-    padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; position: relative; overflow: hidden;
+    border-radius: var(--md-sys-shape-corner-large);
+    padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; position: relative; overflow: hidden;
   }
-  .flow-card.down { background: radial-gradient(circle at 0% 0%, rgba(6,182,212,0.12), transparent 62%), var(--zm-surface); border-color: rgba(6,182,212,0.28); }
-  .flow-card.up { background: radial-gradient(circle at 100% 0%, rgba(99,102,241,0.12), transparent 62%), var(--zm-surface); border-color: rgba(99,102,241,0.28); }
+  .flow-card.down {
+    background: color-mix(in srgb, var(--md-sys-color-primary-container) 48%, var(--md-sys-color-surface-container));
+  }
+  .flow-card.up {
+    background: color-mix(in srgb, var(--md-sys-color-tertiary-container) 48%, var(--md-sys-color-surface-container));
+  }
   .flow-head { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
-  .flow-lbl { font-size: 11px; font-weight: 700; color: var(--zm-muted); }
-  .flow-peak { font-size: 10px; color: var(--zm-muted); }
-  .flow-val { font-size: 20px; font-weight: 800; line-height: 1.1; }
-  .flow-unit { font-size: 11px; font-weight: 600; color: var(--zm-muted); margin-left: 3px; }
-  .spark { width: 100%; height: 38px; display: block; margin-top: 2px; }
+  .flow-lbl { font-size: 11.5px; font-weight: 700; color: var(--md-sys-color-on-surface-variant); display: inline-flex; align-items: center; gap: 4px; }
+  .flow-peak { font-size: 10.5px; font-weight: 600; color: var(--md-sys-color-on-surface-variant); }
+  .flow-val { font-size: 22px; font-weight: 800; line-height: 1.1; letter-spacing: -0.025em; }
+  .flow-unit { font-size: 11.5px; font-weight: 600; color: var(--md-sys-color-on-surface-variant); margin-left: 4px; }
+  .spark { width: 100%; height: 40px; display: block; margin-top: 2px; }
 
-  /* Drive Bay Faceplate */
+  /* M3 Expressive Shape-Morphing Drive Bay Chassis */
   .faceplate-shell {
-    border-radius: 14px; overflow: hidden; border: 1px solid var(--zm-border);
-    background: linear-gradient(180deg, rgba(15,23,42,0.10), rgba(15,23,42,0.20));
+    border-radius: var(--md-sys-shape-corner-large);
+    overflow: hidden;
+    background: var(--md-sys-color-surface-container);
+    padding: 10px;
   }
   .faceplate-bar {
-    display: flex; align-items: center; justify-content: space-between; padding: 5px 10px;
-    font-size: 10.5px; font-weight: 700; color: var(--zm-muted);
-    background: rgba(15,23,42,0.14); border-bottom: 1px solid var(--zm-border);
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 2px 4px 10px 4px; font-size: 11.5px; font-weight: 700; color: var(--md-sys-color-on-surface-variant);
   }
   .faceplate-badge {
-    padding: 1px 7px; border-radius: 999px; font-size: 10px;
-    background: rgba(16,185,129,0.14); color: var(--zm-ok); border: 1px solid rgba(16,185,129,0.3);
+    padding: 3px 10px; border-radius: var(--md-sys-shape-corner-full); font-size: 10.5px; font-weight: 700;
+    background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container);
   }
-  .faceplate-badge.bad { background: rgba(239,68,68,0.14); color: var(--zm-bad); border-color: rgba(239,68,68,0.35); }
+  .faceplate-badge.bad {
+    background: var(--md-sys-color-error-container); color: var(--md-sys-color-on-error-container);
+  }
   .faceplate {
-    display: grid; grid-template-columns: repeat(var(--bay-count, 3), minmax(0, 1fr)); gap: 6px; padding: 8px;
+    display: grid; grid-template-columns: repeat(var(--bay-count, 3), minmax(0, 1fr)); gap: 8px;
   }
   .bay-tile {
-    display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 7px 4px;
-    border-radius: 10px; cursor: pointer; border: 1px solid rgba(16,185,129,0.22);
-    background: rgba(16,185,129,0.06); min-width: 0; transition: transform 0.15s ease, border-color 0.15s ease;
+    position: relative; overflow: hidden;
+    display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 6px;
+    border-radius: 18px; cursor: pointer;
+    background: var(--md-sys-color-surface-container-high);
+    border: 1.5px solid transparent;
+    min-width: 0;
+    transition:
+      border-radius 350ms var(--md-sys-motion-spring-fast-spatial),
+      transform 350ms var(--md-sys-motion-spring-fast-spatial),
+      background-color 200ms var(--md-sys-motion-spring-default-effects),
+      border-color 150ms var(--md-sys-motion-spring-fast-effects);
   }
-  .bay-tile.bad { border-color: rgba(239,68,68,0.45); background: rgba(239,68,68,0.08); }
-  .bay-tile:hover { transform: translateY(-2px); border-color: var(--zm-accent); }
-  .bay-tile.selected { border-color: var(--zm-accent); background: rgba(14,165,233,0.15); }
-  .bay-top { display: flex; align-items: center; gap: 4px; font-size: 10px; font-weight: 700; max-width: 100%; }
-  .bay-led { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
-  .bay-svg { width: 30px; height: 22px; }
-  .bay-size { font-size: 10.5px; font-weight: 700; }
-  .bay-meta { font-size: 9.5px; color: var(--zm-muted); }
+  .bay-tile.bad {
+    background: var(--md-sys-color-error-container);
+    border-color: var(--md-sys-color-error);
+  }
+  .bay-tile:hover { transform: translateY(-3px); border-color: var(--md-sys-color-outline); }
+  .bay-tile:active { transform: scale(0.95); border-radius: 12px; }
+  .bay-tile.selected {
+    border-radius: 26px;
+    background: var(--md-sys-color-primary-container);
+    border-color: var(--md-sys-color-primary);
+  }
+  .bay-top { display: flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 700; max-width: 100%; }
+  .bay-led { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+  .bay-svg { width: 34px; height: 24px; }
+  .bay-size { font-size: 11.5px; font-weight: 800; }
+  .bay-meta { font-size: 10px; color: var(--md-sys-color-on-surface-variant); }
   .bay-inspector {
-    margin-top: 8px; padding: 10px 12px; border-radius: 11px; background: var(--zm-surface);
-    border: 1px solid rgba(14,165,233,0.35); display: flex; align-items: center; justify-content: space-between;
-    gap: 10px; flex-wrap: wrap; animation: zmDrawerIn 0.2s ease-out; font-size: 12px;
+    margin-top: 10px; padding: 12px 14px;
+    border-radius: var(--md-sys-shape-corner-large);
+    background: var(--md-sys-color-primary-container);
+    color: var(--md-sys-color-on-primary-container);
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    animation: zmM3SpringIn 420ms var(--md-sys-motion-spring-default-spatial);
+    font-size: 12px;
   }
 
-  /* Quick Stat Grid */
-  .stat-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  /* M3 Expressive Stat Grid */
+  .stat-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; }
   .stat-tile {
-    background: var(--zm-surface); border: 1px solid var(--zm-border); border-radius: 12px;
-    padding: 9px 6px; text-align: center; cursor: pointer;
-    transition: transform 0.16s ease, border-color 0.15s ease, background-color 0.15s ease;
+    position: relative; overflow: hidden;
+    background: var(--md-sys-color-surface-container);
+    border-radius: var(--md-sys-shape-corner-large);
+    padding: 11px 8px; text-align: center; cursor: pointer;
+    transition:
+      transform 350ms var(--md-sys-motion-spring-fast-spatial),
+      border-radius 350ms var(--md-sys-motion-spring-fast-spatial),
+      background-color 200ms var(--md-sys-motion-spring-default-effects);
   }
-  .stat-tile:hover { border-color: var(--zm-accent); background: rgba(14,165,233,0.08); transform: translateY(-2px); }
-  .stat-num { font-size: 16.5px; font-weight: 800; line-height: 1.2; }
-  .stat-lbl { font-size: 10.5px; color: var(--zm-muted); margin-top: 2px; }
+  .stat-tile:nth-child(1) { background: color-mix(in srgb, var(--md-sys-color-primary-container) 55%, var(--md-sys-color-surface-container)); }
+  .stat-tile:nth-child(2) { background: color-mix(in srgb, var(--md-sys-color-warning-container) 45%, var(--md-sys-color-surface-container)); }
+  .stat-tile:nth-child(3) { background: color-mix(in srgb, var(--md-sys-color-secondary-container) 55%, var(--md-sys-color-surface-container)); }
+  .stat-tile:nth-child(4) { background: color-mix(in srgb, var(--md-sys-color-tertiary-container) 55%, var(--md-sys-color-surface-container)); }
+  .stat-tile:hover { transform: translateY(-3px); border-radius: var(--md-sys-shape-corner-extra-large); }
+  .stat-tile:active { transform: scale(0.95); border-radius: 14px; }
+  .stat-num { font-size: 19px; font-weight: 800; line-height: 1.15; letter-spacing: -0.025em; }
+  .stat-lbl { font-size: 10.5px; font-weight: 600; color: var(--md-sys-color-on-surface-variant); margin-top: 3px; }
 
-  /* Apps */
-  .toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
-  .filter-pills { display: flex; gap: 5px; flex-wrap: wrap; }
+  /* M3 Expressive Connected Filter Group & Pill Search */
+  .toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+  .filter-pills { display: inline-flex; gap: 3px; flex-wrap: wrap; }
   .filter-pill {
-    padding: 4px 9px; border-radius: 999px; border: 1px solid var(--zm-border);
-    background: var(--zm-surface); color: var(--zm-muted); font-size: 11px; font-weight: 600; cursor: pointer;
+    position: relative; overflow: hidden;
+    padding: 7px 13px; border: none;
+    border-radius: 8px;
+    background: var(--md-sys-color-surface-container-high);
+    color: var(--md-sys-color-on-surface-variant);
+    font-size: 11.5px; font-weight: 700; cursor: pointer;
+    transition:
+      border-radius 350ms var(--md-sys-motion-spring-fast-spatial),
+      transform 350ms var(--md-sys-motion-spring-fast-spatial),
+      background-color 150ms var(--md-sys-motion-spring-fast-effects),
+      color 150ms var(--md-sys-motion-spring-fast-effects);
   }
-  .filter-pill.active { background: rgba(14,165,233,0.16); border-color: var(--zm-accent); color: var(--zm-text); }
+  .filter-pill:first-child { border-top-left-radius: var(--md-sys-shape-corner-full); border-bottom-left-radius: var(--md-sys-shape-corner-full); }
+  .filter-pill:last-child { border-top-right-radius: var(--md-sys-shape-corner-full); border-bottom-right-radius: var(--md-sys-shape-corner-full); }
+  .filter-pill:active { transform: scale(0.94); }
+  .filter-pill.active {
+    border-radius: var(--md-sys-shape-corner-full);
+    background: var(--md-sys-color-primary-filled);
+    color: var(--md-sys-color-on-primary);
+    padding-left: 15px; padding-right: 15px;
+  }
+  .search-wrap {
+    flex: 1; min-width: 150px; display: flex; align-items: center; gap: 7px;
+    padding: 0 13px; border-radius: var(--md-sys-shape-corner-full);
+    background: var(--md-sys-color-surface-container-high);
+    color: var(--md-sys-color-on-surface-variant);
+    border: 1.5px solid transparent;
+    transition: border-color 150ms var(--md-sys-motion-spring-fast-effects);
+  }
+  .search-wrap:focus-within { border-color: var(--md-sys-color-primary); background: var(--md-sys-color-surface-container-highest); }
   .search-input {
-    flex: 1; min-width: 140px; padding: 6px 10px; border-radius: 9px;
-    border: 1px solid var(--zm-border); background: var(--zm-surface); color: var(--zm-text); font-size: 12px; outline: none;
+    width: 100%; border: none; background: transparent; color: var(--md-sys-color-on-surface);
+    padding: 8px 0; font-size: 12.5px; outline: none; font-family: inherit;
   }
-  .search-input:focus { border-color: var(--zm-accent); }
-  .app-list { display: flex; flex-direction: column; gap: 7px; max-height: 410px; overflow-y: auto; }
+
+  .app-list { display: flex; flex-direction: column; gap: 9px; max-height: 430px; overflow-y: auto; }
   .app-row {
-    padding: 9px 11px; border-radius: 12px; background: var(--zm-surface); border: 1px solid var(--zm-border);
+    padding: 11px 13px; border-radius: var(--md-sys-shape-corner-large);
+    background: var(--md-sys-color-surface-container);
+    transition:
+      background-color 200ms var(--md-sys-motion-spring-default-effects),
+      transform 350ms var(--md-sys-motion-spring-fast-spatial);
   }
-  .app-row.running { border-color: rgba(16,185,129,0.28); }
+  .app-row.running {
+    background: color-mix(in srgb, var(--md-sys-color-secondary-container) 36%, var(--md-sys-color-surface-container));
+  }
   .app-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-  .app-left { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; cursor: pointer; }
+  .app-left { display: flex; align-items: center; gap: 11px; min-width: 0; flex: 1; cursor: pointer; }
   .app-icon {
-    width: 32px; height: 32px; border-radius: 9px; object-fit: cover; flex-shrink: 0;
-    background: rgba(14,165,233,0.14); display: flex; align-items: center; justify-content: center;
-    font-weight: 800; font-size: 13px; color: var(--zm-accent);
+    width: 36px; height: 36px; border-radius: 12px; object-fit: cover; flex-shrink: 0;
+    background: var(--md-sys-color-primary-container);
+    color: var(--md-sys-color-on-primary-container);
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 800; font-size: 13px;
+    transition: border-radius 350ms var(--md-sys-motion-spring-fast-spatial);
+  }
+  .app-row.running .app-icon {
+    border-radius: 50%;
+    background: var(--md-sys-color-secondary-container);
+    color: var(--md-sys-color-on-secondary-container);
   }
   .app-meta { min-width: 0; flex: 1; }
-  .app-title { font-size: 12.5px; font-weight: 700; display: flex; align-items: center; gap: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .app-sub { font-size: 11px; color: var(--zm-muted); margin-top: 2px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-  .app-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+  .app-title { font-size: 13.5px; font-weight: 700; display: flex; align-items: center; gap: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .app-sub { font-size: 10.5px; color: var(--md-sys-color-on-surface-variant); margin-top: 3px; display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+  .app-sub .badge { padding: 2px 7px; font-size: 10px; }
+  .app-actions { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
   .app-detail {
-    margin-top: 7px; padding-top: 7px; border-top: 1px dashed var(--zm-border);
-    font-size: 11px; color: var(--zm-muted); display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
-    animation: zmDrawerIn 0.18s ease-out;
+    margin-top: 9px; padding: 8px 11px; border-radius: 14px;
+    background: var(--md-sys-color-surface-container-high);
+    font-size: 11px; color: var(--md-sys-color-on-surface-variant);
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+    animation: zmM3SpringIn 360ms var(--md-sys-motion-spring-default-spatial);
   }
 
   .mini-btn {
-    padding: 4px 8px; border-radius: 8px; border: 1px solid var(--zm-border);
-    background: var(--zm-bg); color: var(--zm-text); font-size: 10.5px; font-weight: 700;
-    cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 4px;
+    position: relative; overflow: hidden;
+    padding: 5px 9px; border-radius: var(--md-sys-shape-corner-full); border: none;
+    background: var(--md-sys-color-surface-container-highest);
+    color: var(--md-sys-color-on-surface);
+    font-size: 10.5px; font-weight: 700; cursor: pointer; text-decoration: none;
+    display: inline-flex; align-items: center; gap: 4px;
+    transition:
+      border-radius 350ms var(--md-sys-motion-spring-fast-spatial),
+      transform 350ms var(--md-sys-motion-spring-fast-spatial),
+      background-color 150ms var(--md-sys-motion-spring-fast-effects);
   }
-  .mini-btn:hover { border-color: var(--zm-accent); color: var(--zm-accent); }
-  .mini-btn.update { border-color: rgba(245,158,11,0.45); background: rgba(245,158,11,0.14); color: var(--zm-warn); }
+  .mini-btn:hover { background: var(--md-sys-color-primary-container); color: var(--md-sys-color-on-primary-container); }
+  .mini-btn:active { border-radius: 10px; transform: scale(0.94); }
+  .mini-btn.update { background: var(--md-sys-color-warning-container); color: var(--md-sys-color-on-warning-container); }
 
+  /* Authentic M3 Expressive Switch with Checkmark Handle */
   .tg-btn { cursor: pointer; border: none; background: transparent; padding: 0; display: inline-flex; align-items: center; }
   .tg-track {
-    width: 34px; height: 19px; border-radius: 999px; background: rgba(148,163,184,0.34);
-    padding: 2px; box-sizing: border-box; flex-shrink: 0; display: flex; align-items: center; transition: background-color 0.2s ease;
+    width: 48px; height: 28px; border-radius: var(--md-sys-shape-corner-full);
+    background: var(--md-sys-color-surface-container-highest);
+    border: 2px solid var(--md-sys-color-outline);
+    padding: 0 3px; box-sizing: border-box; flex-shrink: 0;
+    display: flex; align-items: center;
+    transition:
+      background-color 200ms var(--md-sys-motion-spring-default-effects),
+      border-color 200ms var(--md-sys-motion-spring-default-effects);
   }
   .tg-thumb {
-    width: 15px; height: 15px; border-radius: 50%; background: #ffffff;
-    box-shadow: 0 1px 3px rgba(0,0,0,0.28); transform: translateX(0); transition: transform 0.2s ease;
+    width: 16px; height: 16px; border-radius: 50%;
+    background: var(--md-sys-color-on-surface-variant);
+    color: var(--md-sys-color-surface);
+    display: inline-flex; align-items: center; justify-content: center;
+    transform: translateX(0);
+    transition:
+      transform 350ms var(--md-sys-motion-spring-fast-spatial),
+      width 350ms var(--md-sys-motion-spring-fast-spatial),
+      height 350ms var(--md-sys-motion-spring-fast-spatial),
+      background-color 150ms var(--md-sys-motion-spring-fast-effects);
   }
-  .on .tg-track { background: var(--zm-ok); }
-  .on .tg-thumb { transform: translateX(15px); }
+  .tg-ico { width: 12px; height: 12px; }
+  .tg-btn.on .tg-track {
+    background: var(--md-sys-color-primary-filled);
+    border-color: var(--md-sys-color-primary-filled);
+  }
+  .tg-btn.on .tg-thumb {
+    width: 22px; height: 22px;
+    background: var(--md-sys-color-on-primary);
+    color: color-mix(in srgb, var(--md-sys-color-primary) 75%, #001d35);
+    transform: translateX(16px);
+  }
+  .tg-btn:active .tg-thumb { width: 25px; }
+  .tg-btn.on:active .tg-thumb { width: 25px; transform: translateX(13px); }
 
-  /* Storage & System Panels */
-  .group-card {
-    background: var(--zm-surface); border: 1px solid var(--zm-border); border-radius: 13px;
-    padding: 11px 12px; margin-bottom: 10px;
-  }
-  .bar-row { margin-bottom: 9px; }
+  /* M3 Expressive Wavy Linear Progress Indicator */
+  .bar-row { margin-bottom: 12px; }
   .bar-row:last-child { margin-bottom: 0; }
-  .bar-head { display: flex; justify-content: space-between; font-size: 11.5px; font-weight: 600; margin-bottom: 4px; gap: 8px; }
-  .bar-track { height: 7px; border-radius: 999px; background: rgba(148,163,184,0.2); overflow: hidden; }
-  .bar-fill { height: 100%; border-radius: 999px; transition: width 0.5s ease; }
-  .kv-row { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; padding: 5px 0; border-bottom: 1px dashed var(--zm-border); }
-  .kv-row:last-child { border-bottom: none; }
-  .badge {
-    display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 6px;
-    font-size: 10px; font-weight: 700; border: 1px solid var(--zm-border); background: var(--zm-bg);
+  .bar-head { display: flex; justify-content: space-between; font-size: 12px; font-weight: 700; margin-bottom: 6px; gap: 8px; }
+  .m3-wavy-bar {
+    display: flex; align-items: center; gap: 5px; width: 100%; height: 14px;
+    color: var(--md-sys-color-primary);
   }
-  .badge.ok { color: var(--zm-ok); border-color: rgba(16,185,129,0.35); background: rgba(16,185,129,0.12); }
-  .badge.warn { color: var(--zm-warn); border-color: rgba(245,158,11,0.35); background: rgba(245,158,11,0.12); }
-  .badge.bad { color: var(--zm-bad); border-color: rgba(239,68,68,0.35); background: rgba(239,68,68,0.12); }
-  .empty-msg { font-size: 12px; color: var(--zm-muted); padding: 12px; text-align: center; }
+  .m3-wavy-bar.tone-warn { color: var(--md-sys-color-warning); }
+  .m3-wavy-bar.tone-bad { color: var(--md-sys-color-error); }
+  .m3-wavy-bar.tone-secondary { color: var(--md-sys-color-secondary); }
+  .m3-wave-clip {
+    position: relative; height: 14px; overflow: hidden; border-radius: 7px; flex: 0 0 auto;
+    transition: width 500ms var(--md-sys-motion-spring-default-spatial);
+  }
+  .m3-wave-svg {
+    display: block; width: 540px; max-width: none; height: 14px;
+    animation: zmM3WaveSlide 1.4s linear infinite;
+  }
+  .m3-track-rest {
+    position: relative; flex: 1; min-width: 8px; height: 6px;
+    border-radius: var(--md-sys-shape-corner-full);
+    background: var(--md-sys-color-outline-variant);
+    display: flex; align-items: center; justify-content: flex-end; padding-right: 1px;
+  }
+  .m3-stop-dot {
+    width: 4px; height: 4px; border-radius: 50%; background: currentColor; flex-shrink: 0;
+  }
+
+  /* Tonal Group Cards & M3 Action Pill Groups */
+  .group-card {
+    background: var(--md-sys-color-surface-container);
+    border-radius: var(--md-sys-shape-corner-large);
+    padding: 13px 14px; margin-bottom: 11px;
+  }
+  .group-card:last-child { margin-bottom: 0; }
+  .kv-row {
+    display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    font-size: 12px; padding: 7px 0;
+    border-bottom: 1px solid var(--md-sys-color-outline-variant);
+  }
+  .kv-row:last-child { border-bottom: none; padding-bottom: 0; }
+  .badge {
+    display: inline-flex; align-items: center; padding: 3px 9px;
+    border-radius: var(--md-sys-shape-corner-full); font-size: 10.5px; font-weight: 700;
+    background: var(--md-sys-color-surface-container-highest);
+    color: var(--md-sys-color-on-surface-variant);
+  }
+  .badge.ok { background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
+  .badge.warn { background: var(--md-sys-color-warning-container); color: var(--md-sys-color-on-warning-container); }
+  .badge.bad { background: var(--md-sys-color-error-container); color: var(--md-sys-color-on-error-container); }
+
+  .action-groups { display: flex; flex-wrap: wrap; gap: 10px; }
+  .pill-group { display: inline-flex; flex-wrap: wrap; gap: 3px; }
+  .pill-btn {
+    position: relative; overflow: hidden;
+    cursor: pointer; border: none;
+    background: var(--md-sys-color-primary-container);
+    color: var(--md-sys-color-on-primary-container);
+    border-radius: 10px; padding: 8px 13px; font-size: 12px; font-weight: 700;
+    display: inline-flex; align-items: center; gap: 6px;
+    transition:
+      border-radius 350ms var(--md-sys-motion-spring-fast-spatial),
+      transform 350ms var(--md-sys-motion-spring-fast-spatial),
+      background-color 200ms var(--md-sys-motion-spring-default-effects),
+      color 150ms var(--md-sys-motion-spring-fast-effects);
+  }
+  .pill-btn:first-child { border-top-left-radius: var(--md-sys-shape-corner-full); border-bottom-left-radius: var(--md-sys-shape-corner-full); }
+  .pill-btn:last-child { border-top-right-radius: var(--md-sys-shape-corner-full); border-bottom-right-radius: var(--md-sys-shape-corner-full); }
+  .pill-btn:hover { filter: brightness(1.06); transform: translateY(-1px); }
+  .pill-btn:active { border-radius: 11px; transform: scale(0.94); }
+  .pill-btn.tonal-alt {
+    background: var(--md-sys-color-tertiary-container);
+    color: var(--md-sys-color-on-tertiary-container);
+  }
+  .pill-btn.danger-tonal {
+    background: var(--md-sys-color-error-container);
+    color: var(--md-sys-color-on-error-container);
+  }
+  .pill-btn.spinning .spin-ico { display: inline-flex; animation: zmM3Spin 0.7s linear infinite; }
+  .pill-btn.danger-confirm {
+    border-radius: var(--md-sys-shape-corner-full);
+    background: var(--md-sys-color-error);
+    color: #ffffff;
+    box-shadow: 0 3px 12px color-mix(in srgb, var(--md-sys-color-error) 42%, transparent);
+  }
+
+  .empty-msg { font-size: 12px; color: var(--md-sys-color-on-surface-variant); padding: 14px; text-align: center; }
 
   @media (max-width: 520px) {
     .res-grid { grid-template-columns: 1fr; }
@@ -772,6 +1182,34 @@ class ZimaOSCard extends HTMLElement {
     return true;
   }
 
+  _spawnRipple(target, ev) {
+    if (
+      this._config.animations === false
+      || !target
+      || !ev
+      || typeof ev.clientX !== "number"
+      || typeof target.getBoundingClientRect !== "function"
+      || typeof target.appendChild !== "function"
+      || typeof document === "undefined"
+      || typeof document.createElement !== "function"
+    ) {
+      return;
+    }
+    const rect = target.getBoundingClientRect();
+    if (!rect || rect.width <= 0) return;
+    const size = Math.max(rect.width, rect.height);
+    const rip = document.createElement("span");
+    rip.className = "m3-ripple";
+    rip.style.width = `${size}px`;
+    rip.style.height = `${size}px`;
+    rip.style.left = `${ev.clientX - rect.left - size / 2}px`;
+    rip.style.top = `${ev.clientY - rect.top - size / 2}px`;
+    target.appendChild(rip);
+    setTimeout(() => {
+      if (rip.parentNode) rip.parentNode.removeChild(rip);
+    }, 460);
+  }
+
   _isSwitchOn(st) {
     if (!st) return false;
     const opt = this._optimistic.get(st.entity_id);
@@ -828,11 +1266,14 @@ class ZimaOSCard extends HTMLElement {
         <div id="tab-apps" class="tab-panel section">
           <div class="section-title">
             <span>Aplikasi Docker</span>
-            <span id="apps-count-lbl"></span>
+            <span id="apps-count-lbl" class="section-meta"></span>
           </div>
           <div id="sec-apps-toolbar" class="toolbar">
             <div class="filter-pills" id="app-filters"></div>
-            <input id="app-search" class="search-input" type="search" placeholder="Cari aplikasi atau port..." />
+            <div class="search-wrap">
+              ${_uiIconSvg("probe")}
+              <input id="app-search" class="search-input" type="search" placeholder="Cari aplikasi atau port..." />
+            </div>
           </div>
           <div id="sec-apps" class="app-list"></div>
         </div>
@@ -1046,6 +1487,9 @@ class ZimaOSCard extends HTMLElement {
     const hasUpdate = (data.osUpdate && data.osUpdate.state === "on") || Boolean(infoAttrs.update_available);
     const uptimeStr = data.uptime ? _fmtDuration(data.uptime.state) : null;
     const arch = infoAttrs.arch || "";
+    const verChip = osVer && osVer !== "Unknown"
+      ? (String(osVer).startsWith("v") || String(osVer).startsWith("V") ? osVer : `v${osVer}`)
+      : "";
 
     const fp = `${title}|${online}|${osVer}|${hasUpdate}|${uptimeStr}|${arch}`;
     this._setSectionHtml("sec-header", "header", fp, () => `
@@ -1056,9 +1500,9 @@ class ZimaOSCard extends HTMLElement {
             <div class="hdr-title">${_esc(title)}</div>
             <div class="hdr-sub">
               ${infoAttrs.model ? `<span class="hdr-chip">${_esc(infoAttrs.model)}</span>` : ""}
-              ${osVer && osVer !== "Unknown" ? `<span class="hdr-chip">${_esc(String(osVer).startsWith("v") || String(osVer).startsWith("V") ? osVer : `v${osVer}`)}</span>` : ""}
+              ${verChip ? `<span class="hdr-chip pill">${_esc(verChip)}</span>` : ""}
               ${hasUpdate ? `<span class="hdr-chip warn">${_uiIconSvg("update")} Update Tersedia</span>` : ""}
-              ${uptimeStr ? `<span class="hdr-chip">${_uiIconSvg("clock")} ${_esc(uptimeStr)}</span>` : ""}
+              ${uptimeStr ? `<span class="hdr-chip pill">${_uiIconSvg("clock")} ${_esc(uptimeStr)}</span>` : ""}
             </div>
           </div>
         </div>
@@ -1123,15 +1567,15 @@ class ZimaOSCard extends HTMLElement {
 
     const fp = `${cpuPct}|${memPct}|${stPct}|${memSub}|${stSub}|${chips.map((c) => c[1]).join(",")}`;
     this._setSectionHtml("sec-resources", "resources", fp, () => {
-      const cpuColor = cpuPct !== null && cpuPct > 85 ? "var(--zm-bad)" : "var(--zm-accent)";
-      const memColor = memPct !== null && memPct > 85 ? "var(--zm-warn)" : "var(--zm-ok)";
-      const stColor = stPct !== null && stPct > 90 ? "var(--zm-bad)" : (stPct !== null && stPct > 75 ? "var(--zm-warn)" : "#38bdf8");
+      const cpuTone = cpuPct !== null && cpuPct > 85 ? "bad" : (cpuPct !== null && cpuPct > 70 ? "warn" : "primary");
+      const memTone = memPct !== null && memPct > 85 ? "bad" : (memPct !== null && memPct > 75 ? "warn" : "secondary");
+      const stTone = stPct !== null && stPct > 90 ? "bad" : (stPct !== null && stPct > 75 ? "warn" : "tertiary");
       return `
         <div class="section-title"><span>Sumber Daya NAS</span></div>
         <div class="res-grid">
-          ${_radialGaugeSvg(cpuPct, "CPU", cpuSub, cpuColor)}
-          ${_radialGaugeSvg(memPct, "Memori", memSub, memColor)}
-          ${_radialGaugeSvg(stPct, "Storage", stSub, stColor)}
+          ${_radialGaugeSvg(cpuPct, "CPU", cpuSub, cpuTone)}
+          ${_radialGaugeSvg(memPct, "Memori", memSub, memTone)}
+          ${_radialGaugeSvg(stPct, "Storage", stSub, stTone)}
         </div>
         ${chips.length ? `<div class="hw-chips">${chips.map(([ico, txt]) => `<span class="hw-chip">${_uiIconSvg(ico)} ${_esc(txt)}</span>`).join("")}</div>` : ""}
       `;
@@ -1159,27 +1603,22 @@ class ZimaOSCard extends HTMLElement {
 
     const fp = `${downVal}|${upVal}|${ifaces}|${this._downHistory.join(",")}|${this._upHistory.join(",")}`;
     this._setSectionHtml("sec-network", "network", fp, () => `
-      <div class="section-title"><span>Traffic Jaringan Live</span><span>${_esc(ifaces)}</span></div>
+      <div class="section-title"><span>Traffic Jaringan Live</span><span class="section-meta">${_esc(ifaces)}</span></div>
       <div class="flow-bridge" style="--flow-speed:${downDur};--flow-up-speed:${upDur}">
-        <span>NAS</span>
-        <svg class="bridge-line" viewBox="0 0 120 14" preserveAspectRatio="none" aria-hidden="true">
-          <line x1="2" y1="5" x2="118" y2="5" stroke="rgba(6,182,212,0.35)" stroke-width="2" class="bridge-dash"/>
-          <circle class="bridge-photon" cx="4" cy="5" r="2.6" fill="#06b6d4"/>
-          <line x1="2" y1="10" x2="118" y2="10" stroke="rgba(99,102,241,0.3)" stroke-width="1.5" class="bridge-dash"/>
-          <circle class="bridge-photon-up" cx="116" cy="10" r="2.2" fill="#818cf8"/>
-        </svg>
-        <span>Jaringan</span>
+        <span class="bridge-pill">NAS</span>
+        ${_wavyBridgeHtml()}
+        <span class="bridge-pill alt">Jaringan</span>
       </div>
       <div class="traffic-grid">
         <div class="flow-card down">
           <div class="flow-head"><span class="flow-lbl">${_uiIconSvg("down")} Download</span><span class="flow-peak">Puncak: ${this._peakDown.toFixed(1)}</span></div>
           <div class="flow-val">${downVal !== null ? downVal.toFixed(2) : "--"}<span class="flow-unit">Mbit/s</span></div>
-          ${_smoothSparkSvg(this._downHistory, "#06b6d4", "zmDownGrad")}
+          ${_smoothSparkSvg(this._downHistory, "var(--md-sys-color-primary)", "zmDownGrad")}
         </div>
         <div class="flow-card up">
           <div class="flow-head"><span class="flow-lbl">${_uiIconSvg("up")} Upload</span><span class="flow-peak">Puncak: ${this._peakUp.toFixed(1)}</span></div>
           <div class="flow-val">${upVal !== null ? upVal.toFixed(2) : "--"}<span class="flow-unit">Mbit/s</span></div>
-          ${_smoothSparkSvg(this._upHistory, "#6366f1", "zmUpGrad")}
+          ${_smoothSparkSvg(this._upHistory, "var(--md-sys-color-tertiary)", "zmUpGrad")}
         </div>
       </div>
     `);
@@ -1203,7 +1642,7 @@ class ZimaOSCard extends HTMLElement {
     const selected = disks.find((d) => d.id === this._selectedBayId) || null;
     const fp = `${JSON.stringify(disks)}|${this._selectedBayId}|${allHealthy}`;
     this._setSectionHtml("sec-bays", "bays", fp, () => `
-      <div class="section-title"><span>Slot Drive NAS</span><span>Klik drive untuk detail</span></div>
+      <div class="section-title"><span>Slot Drive NAS</span><span class="section-meta">Klik drive untuk detail</span></div>
       <div class="faceplate-shell">
         <div class="faceplate-bar">
           <span>Chassis Storage (${disks.length} Drive)</span>
@@ -1212,15 +1651,17 @@ class ZimaOSCard extends HTMLElement {
         <div class="faceplate" style="--bay-count:${Math.min(Math.max(disks.length, 1), 6)}">
           ${disks.map((d) => {
             const ok = d.healthy !== false;
-            const color = !ok ? "#ef4444" : (d.temperature && d.temperature >= 55 ? "#f59e0b" : "#10b981");
+            const toneColor = !ok
+              ? "var(--md-sys-color-error)"
+              : (d.temperature && d.temperature >= 55 ? "var(--md-sys-color-warning)" : "var(--md-sys-color-secondary)");
             const sel = this._selectedBayId === d.id ? "selected" : "";
             return `
               <div class="bay-tile ${ok ? "" : "bad"} ${sel}" data-action="inspect-bay" data-bay-id="${_esc(d.id)}">
                 <div class="bay-top">
-                  <span class="bay-led" style="background:${color}"></span>
+                  <span class="bay-led" style="background:${toneColor}"></span>
                   <span>${_esc(d.name)}</span>
                 </div>
-                ${_driveBaySvg(color, ok)}
+                ${_driveBaySvg(toneColor, ok)}
                 <div class="bay-size">${_esc(_fmtGb(d.size_gb))}</div>
                 <div class="bay-meta">${_esc(d.disk_type || "DISK")}${d.temperature ? ` • ${d.temperature}°C` : ""}</div>
               </div>
@@ -1232,7 +1673,7 @@ class ZimaOSCard extends HTMLElement {
         <div class="bay-inspector">
           <div>
             <strong>${_esc(selected.model || selected.name)}</strong>
-            <div style="color:var(--zm-muted);font-size:11px;margin-top:2px">
+            <div style="font-size:11px;margin-top:2px;opacity:0.9">
               Path: ${_esc(selected.path || "-")} • Tipe: ${_esc(selected.disk_type || "-")} • Kapasitas: ${_esc(_fmtGb(selected.size_gb))}
             </div>
           </div>
@@ -1263,7 +1704,7 @@ class ZimaOSCard extends HTMLElement {
           <div class="stat-lbl">Aplikasi Aktif</div>
         </div>
         <div class="stat-tile" data-action="jump-apps" data-filter="update">
-          <div class="stat-num" style="color:${upgradable > 0 ? "var(--zm-warn)" : "inherit"}">${upgradable}</div>
+          <div class="stat-num" style="color:${upgradable > 0 ? "var(--md-sys-color-on-warning-container)" : "inherit"}">${upgradable}</div>
           <div class="stat-lbl">Update App</div>
         </div>
         <div class="stat-tile" data-action="jump-tab" data-tab="storage">
@@ -1362,9 +1803,7 @@ class ZimaOSCard extends HTMLElement {
                 ${webUrl && running ? `<a class="mini-btn" href="${_esc(webUrl)}" target="_blank" rel="noopener noreferrer">Buka ${_uiIconSvg("open")}</a>` : ""}
                 ${app.controllable !== false ? `
                   <button class="mini-btn" data-action="restart-app" data-app-id="${_esc(app.id)}" title="Restart App">${_uiIconSvg("restart")}</button>
-                  <button class="tg-btn ${running ? "on" : ""}" data-action="toggle-app" data-app-id="${_esc(app.id)}" data-entity="${_esc(swEntity)}" data-running="${running ? "1" : "0"}" aria-label="Toggle ${_esc(app.title || app.id)}">
-                    <span class="tg-track"><span class="tg-thumb"></span></span>
-                  </button>
+                  ${_m3SwitchHtml(running, `data-action="toggle-app" data-app-id="${_esc(app.id)}" data-entity="${_esc(swEntity)}" data-running="${running ? "1" : "0"}" aria-label="Toggle ${_esc(app.title || app.id)}"`)}
                 ` : ""}
               </div>
             </div>
@@ -1392,26 +1831,26 @@ class ZimaOSCard extends HTMLElement {
     this._setSectionHtml("sec-storage", "storageTab", fp, () => {
       const volHtml = volumes.length ? volumes.map((v) => {
         const pct = Math.max(0, Math.min(100, _num(v.used_pct, 0)));
-        const col = pct > 90 ? "var(--zm-bad)" : (pct > 75 ? "var(--zm-warn)" : "var(--zm-accent)");
+        const tone = pct > 90 ? "bad" : (pct > 75 ? "warn" : "primary");
         return `
           <div class="bar-row">
             <div class="bar-head">
-              <span>${_esc(v.name || v.mount_point)} <span style="color:var(--zm-muted);font-weight:500">(${_esc(v.mount_point)}${v.fs_type ? ` • ${_esc(v.fs_type)}` : ""})</span></span>
+              <span>${_esc(v.name || v.mount_point)} <span style="color:var(--md-sys-color-on-surface-variant);font-weight:500">(${_esc(v.mount_point)}${v.fs_type ? ` • ${_esc(v.fs_type)}` : ""})</span></span>
               <span>${_esc(_fmtGb(v.used_gb))} / ${_esc(_fmtGb(v.total_gb))} (${pct.toFixed(1)}%)</span>
             </div>
-            <div class="bar-track"><div class="bar-fill" style="width:${pct}%;background:${col}"></div></div>
+            ${_wavyBarHtml(pct, tone)}
           </div>
         `;
       }).join("") : `<div class="empty-msg">Belum ada volume terpasang.</div>`;
 
       const raidHtml = raids.length ? `
         <div class="group-card">
-          <div class="section-title"><span>RAID Arrays</span><span>${raids.length} Array</span></div>
+          <div class="section-title"><span>RAID Arrays</span><span class="section-meta">${raids.length} Array</span></div>
           ${raids.map((r) => `
             <div class="kv-row">
               <div>
                 <strong>${_esc(r.device || r.name)}</strong> (${_esc(r.level)})
-                <div style="font-size:11px;color:var(--zm-muted)">
+                <div style="font-size:11px;color:var(--md-sys-color-on-surface-variant)">
                   ${r.active_devices}/${r.raid_devices} aktif • ${_esc(_fmtGb(r.size_gb))}
                   ${r.sync_progress !== null && r.sync_progress !== undefined ? ` • Sync ${r.sync_progress}%` : ""}
                 </div>
@@ -1424,12 +1863,12 @@ class ZimaOSCard extends HTMLElement {
 
       const diskHtml = `
         <div class="group-card">
-          <div class="section-title"><span>Disk Fisik & S.M.A.R.T.</span><span>${disks.length} Drive</span></div>
+          <div class="section-title"><span>Disk Fisik & S.M.A.R.T.</span><span class="section-meta">${disks.length} Drive</span></div>
           ${disks.length ? disks.map((d) => `
             <div class="kv-row">
               <div>
                 <strong>${_esc(d.model || d.name)}</strong>
-                <div style="font-size:11px;color:var(--zm-muted)">${_esc(d.path)} • ${_esc(d.disk_type)} • ${_esc(_fmtGb(d.size_gb))}</div>
+                <div style="font-size:11px;color:var(--md-sys-color-on-surface-variant)">${_esc(d.path)} • ${_esc(d.disk_type)} • ${_esc(_fmtGb(d.size_gb))}</div>
               </div>
               <div style="display:flex;align-items:center;gap:6px">
                 ${d.temperature ? `<span class="badge ${d.temperature >= 55 ? "warn" : ""}">${d.temperature}°C</span>` : ""}
@@ -1442,13 +1881,11 @@ class ZimaOSCard extends HTMLElement {
 
       const usbHtml = (usbAutoOn !== null || usbDisks.length > 0) ? `
         <div class="group-card">
-          <div class="section-title"><span>Penyimpanan USB</span><span>${usbDisks.length} Terhubung</span></div>
+          <div class="section-title"><span>Penyimpanan USB</span><span class="section-meta">${usbDisks.length} Terhubung</span></div>
           ${usbAutoOn !== null ? `
-            <div class="kv-row" style="align-items:center">
+            <div class="kv-row">
               <span>USB Auto-Mount Otomatis</span>
-              <button class="tg-btn ${usbAutoOn ? "on" : ""}" data-action="toggle-switch" data-entity="${_esc(data.usbAutoMount.entity_id)}">
-                <span class="tg-track"><span class="tg-thumb"></span></span>
-              </button>
+              ${_m3SwitchHtml(usbAutoOn, `data-action="toggle-switch" data-entity="${_esc(data.usbAutoMount.entity_id)}"`)}
             </div>
           ` : ""}
           ${usbDisks.map((u) => `
@@ -1462,7 +1899,7 @@ class ZimaOSCard extends HTMLElement {
 
       return `
         <div class="group-card">
-          <div class="section-title"><span>Storage Pool & Volume</span><span>${volumes.length} Volume</span></div>
+          <div class="section-title"><span>Storage Pool & Volume</span><span class="section-meta">${volumes.length} Volume</span></div>
           ${volHtml}
         </div>
         ${raidHtml}
@@ -1497,7 +1934,7 @@ class ZimaOSCard extends HTMLElement {
 
       ${gpu ? `
         <div class="group-card">
-          <div class="section-title"><span>GPU Telemetry</span><span>${_esc(gpu.name || "GPU")}</span></div>
+          <div class="section-title"><span>GPU Telemetry</span><span class="section-meta">${_esc(gpu.name || "GPU")}</span></div>
           <div class="kv-row"><span>Utilisasi GPU</span><strong>${gpu.usage_pct ?? "--"}%</strong></div>
           ${gpu.temperature ? `<div class="kv-row"><span>Suhu GPU</span><strong>${gpu.temperature}°C</strong></div>` : ""}
         </div>
@@ -1514,7 +1951,7 @@ class ZimaOSCard extends HTMLElement {
 
       ${vms.length ? `
         <div class="group-card">
-          <div class="section-title"><span>Virtual Machines (ZVM)</span><span>${vms.length} VM</span></div>
+          <div class="section-title"><span>Virtual Machines (ZVM)</span><span class="section-meta">${vms.length} VM</span></div>
           ${vms.map((vm) => `
             <div class="kv-row">
               <span>${_esc(vm.name)} (${vm.cpu_cores || "?"} vCPU, ${vm.memory_mb || "?"} MB)</span>
@@ -1540,17 +1977,21 @@ class ZimaOSCard extends HTMLElement {
 
       <div class="group-card">
         <div class="section-title"><span>Kontrol Daya & Diagnostik</span></div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap">
-          <button class="pill-btn ${this._spinning ? "spinning" : ""}" data-action="refresh">
-            <span class="spin-ico">${_uiIconSvg("refresh")}</span> Segarkan Data
-          </button>
-          <button class="pill-btn" data-action="deep-probe">${_uiIconSvg("probe")} Deep API Probe</button>
-          <button class="pill-btn ${this._rebootPending ? "danger-confirm" : ""}" data-action="reboot">
-            ${this._rebootPending ? "Konfirmasi Reboot!" : `${_uiIconSvg("restart")} Reboot NAS`}
-          </button>
-          <button class="pill-btn ${this._shutdownPending ? "danger-confirm" : ""}" data-action="shutdown">
-            ${this._shutdownPending ? "Konfirmasi Shutdown!" : `${_uiIconSvg("power")} Matikan NAS`}
-          </button>
+        <div class="action-groups">
+          <div class="pill-group">
+            <button class="pill-btn ${this._spinning ? "spinning" : ""}" data-action="refresh">
+              <span class="spin-ico">${_uiIconSvg("refresh")}</span> Segarkan Data
+            </button>
+            <button class="pill-btn tonal-alt" data-action="deep-probe">${_uiIconSvg("probe")} Deep API Probe</button>
+          </div>
+          <div class="pill-group">
+            <button class="pill-btn danger-tonal ${this._rebootPending ? "danger-confirm" : ""}" data-action="reboot">
+              ${this._rebootPending ? "Konfirmasi Reboot!" : `${_uiIconSvg("restart")} Reboot NAS`}
+            </button>
+            <button class="pill-btn danger-tonal ${this._shutdownPending ? "danger-confirm" : ""}" data-action="shutdown">
+              ${this._shutdownPending ? "Konfirmasi Shutdown!" : `${_uiIconSvg("power")} Matikan NAS`}
+            </button>
+          </div>
         </div>
       </div>
     `);
@@ -1566,6 +2007,10 @@ class ZimaOSCard extends HTMLElement {
     const target = ev.target && ev.target.closest ? ev.target.closest("[data-action]") : null;
     if (!target) return;
     const action = target.dataset.action;
+    if (["tab", "jump-tab", "jump-apps", "filter-apps", "inspect-bay", "refresh", "reboot", "shutdown", "deep-probe", "restart-app", "update-app"].includes(action)) {
+      this._spawnRipple(target, ev);
+    }
+
     const data = this._discovered || PREVIEW_STATES;
 
     if (action === "tab" && target.dataset.tab) {
@@ -1780,16 +2225,51 @@ class ZimaOSCardEditor extends HTMLElement {
     const devs = this._devices();
     this.shadowRoot.innerHTML = `
       <style>
-        .ed { display: flex; flex-direction: column; gap: 12px; font-family: Roboto, "Segoe UI", "Helvetica Neue", "Liberation Sans", Arial, system-ui, sans-serif; padding: 6px 0; }
-        .row { display: flex; flex-direction: column; gap: 4px; }
+        :host {
+          display: block;
+          --md-ed-primary: var(--primary-color, #0b57d0);
+          --md-ed-surface: var(--ha-card-background, var(--card-background-color, #ffffff));
+          --md-ed-text: var(--primary-text-color, #1d1b20);
+          --md-ed-muted: var(--secondary-text-color, #49454f);
+          --md-ed-container: color-mix(in srgb, var(--md-ed-surface) 90%, var(--md-ed-primary) 10%);
+          --md-ed-primary-container: color-mix(in srgb, var(--md-ed-primary) 22%, var(--md-ed-surface));
+          --md-ed-on-primary-container: color-mix(in srgb, var(--md-ed-primary) 58%, var(--md-ed-text));
+          --md-ed-outline: color-mix(in srgb, var(--md-ed-text) 16%, transparent);
+        }
+        .ed {
+          display: flex; flex-direction: column; gap: 13px; padding: 6px 0;
+          font-family: "Roboto Flex", "Google Sans", Roboto, "Liberation Sans", Arial, system-ui, sans-serif;
+          color: var(--md-ed-text);
+        }
+        .row { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
         .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-        label { font-size: 12px; font-weight: 600; color: var(--primary-text-color, #1f2937); }
+        label { font-size: 12px; font-weight: 700; color: var(--md-ed-muted); letter-spacing: 0.01em; padding-left: 4px; }
         input[type="text"], input[type="number"], select {
-          padding: 8px 10px; border-radius: 8px; border: 1px solid var(--divider-color, #cbd5e1);
-          background: var(--card-background-color, #fff); color: var(--primary-text-color, #1f2937); font-size: 13px;
+          width: 100%; min-width: 0; box-sizing: border-box;
+          padding: 9px 11px; border-radius: 14px;
+          border: 1.5px solid var(--md-ed-outline);
+          background: var(--md-ed-container); color: var(--md-ed-text);
+          font-size: 12.5px; font-weight: 600; font-family: inherit; outline: none;
+          transition: border-color 150ms cubic-bezier(0.31, 0.94, 0.34, 1.00);
+        }
+        input[type="text"]:focus, input[type="number"]:focus, select:focus {
+          border-color: var(--md-ed-primary);
         }
         .checks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-        .chk { display: flex; align-items: center; gap: 7px; font-size: 13px; cursor: pointer; }
+        .chk {
+          display: flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 600;
+          cursor: pointer; padding: 9px 12px; border-radius: 16px;
+          background: var(--md-ed-container);
+          color: var(--md-ed-text);
+          transition: background-color 150ms ease, border-radius 350ms cubic-bezier(0.42, 1.67, 0.21, 0.90);
+        }
+        .chk.is-checked {
+          background: var(--md-ed-primary-container);
+          color: var(--md-ed-on-primary-container);
+        }
+        .chk input[type="checkbox"] {
+          width: 16px; height: 16px; accent-color: var(--md-ed-primary); margin: 0; flex-shrink: 0;
+        }
       </style>
       <div class="ed">
         <div class="row">
@@ -1827,18 +2307,21 @@ class ZimaOSCardEditor extends HTMLElement {
         </div>
         <div class="checks">
           ${[
-            ["animations", "Animasi & Glow"],
+            ["animations", "Animasi Spring M3"],
             ["show_resources", "Gauge CPU, RAM & Storage"],
             ["show_network", "Traffic Jaringan Live"],
             ["show_storage", "Visual Drive Bay & Storage"],
             ["show_apps", "Daftar & Kontrol Aplikasi"],
             ["compact", "Mode Ringkas (Compact)"],
-          ].map(([k, lbl]) => `
-            <label class="chk">
-              <input type="checkbox" data-key="${k}" ${k === "compact" ? (c[k] ? "checked" : "") : (c[k] !== false ? "checked" : "")} />
-              <span>${lbl}</span>
-            </label>
-          `).join("")}
+          ].map(([k, lbl]) => {
+            const checked = k === "compact" ? Boolean(c[k]) : (c[k] !== false);
+            return `
+              <label class="chk ${checked ? "is-checked" : ""}">
+                <input type="checkbox" data-key="${k}" ${checked ? "checked" : ""} />
+                <span>${lbl}</span>
+              </label>
+            `;
+          }).join("")}
         </div>
       </div>
     `;
@@ -1883,14 +2366,14 @@ if (typeof window !== "undefined") {
     window.customCards.push({
       type: CARD_TAG,
       name: "ZimaOS Command Center Card",
-      description: "Dashboard NAS ZimaOS interaktif: CPU/RAM/Storage, slot drive bay, traffic jaringan, dan kontrol aplikasi Docker.",
+      description: "Dashboard NAS ZimaOS interaktif bergaya Material Design 3 Expressive: CPU/RAM/Storage, slot drive bay, traffic jaringan, dan kontrol aplikasi Docker.",
       preview: true,
     });
   }
   console.info(
-    `%c ZIMAOS-CARD %c v${CARD_VERSION} `,
-    "color:#fff;background:#0284c7;font-weight:700",
-    "color:#38bdf8;background:#0f172a;font-weight:700"
+    `%c ZIMAOS-CARD %c v${CARD_VERSION} M3 Expressive `,
+    "color:#fff;background:#0b57d0;font-weight:700;border-radius:6px 0 0 6px;padding:2px 4px",
+    "color:#062e6f;background:#d3e3fd;font-weight:700;border-radius:0 6px 6px 0;padding:2px 6px"
   );
 }
 })();

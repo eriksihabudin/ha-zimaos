@@ -247,6 +247,15 @@ assert.ok(sr.getElementById("sec-network").innerHTML.includes("85.20"));
 assert.ok(sr.getElementById("sec-bays").innerHTML.includes("sda"));
 assert.ok(sr.getElementById("sec-storage").innerHTML.includes("RAID1"));
 
+// Material 3 Expressive tokens, wavy progress bar, scalloped cookie emblem & M3 switch handle
+const shadowStyle = sr.innerHTML;
+assert.ok(shadowStyle.includes("--md-sys-motion-spring-fast-spatial"));
+assert.ok(shadowStyle.includes("--md-sys-color-surface-container"));
+assert.ok(sr.getElementById("sec-header").innerHTML.includes("nas-cookie-bg"));
+assert.ok(sr.getElementById("sec-storage").innerHTML.includes("m3-wave-svg"));
+assert.ok(sr.getElementById("sec-storage").innerHTML.includes("m3-stop-dot"));
+assert.ok(sr.getElementById("sec-apps").innerHTML.includes("tg-thumb"));
+
 // Fingerprint diffing skips redundant DOM writes
 const hdrEl = sr.getElementById("sec-header");
 const prevHdr = hdrEl.innerHTML;
