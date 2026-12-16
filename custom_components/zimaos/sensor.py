@@ -14,6 +14,7 @@ from homeassistant.const import (
     EntityCategory,
     UnitOfDataRate,
     UnitOfInformation,
+    UnitOfPower,
     UnitOfTemperature,
     UnitOfTime,
 )
@@ -63,6 +64,10 @@ async def async_setup_entry(
         if "cpu_temp" not in seen_singletons and (data.get("cpu") or {}).get("temperature") is not None:
             seen_singletons.add("cpu_temp")
             new_entities.append(ZimaOSCpuTempSensor(coordinator, entry))
+
+        if "cpu_power" not in seen_singletons and (data.get("cpu") or {}).get("power_watts") is not None:
+            seen_singletons.add("cpu_power")
+            new_entities.append(ZimaOSCpuPowerSensor(coordinator, entry))
 
         storage = data.get("storage", {})
         if "disk_max_temp" not in seen_singletons and storage.get("disk_max_temp") is not None:
@@ -142,6 +147,7 @@ class ZimaOSCpuUsageSensor(ZimaOSDeviceEntity, SensorEntity):
             "frequency_ghz": cpu.get("frequency_ghz"),
             "model": cpu.get("model"),
             "temperature": cpu.get("temperature"),
+            "power_watts": cpu.get("power_watts"),
         }
 
 
@@ -163,6 +169,27 @@ class ZimaOSCpuTempSensor(ZimaOSDeviceEntity, SensorEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         return {"entity_role": "cpu_temperature"}
+
+
+class ZimaOSCpuPowerSensor(ZimaOSDeviceEntity, SensorEntity):
+    """Live CPU package power draw in Watts derived from RAPL energy counters."""
+
+    _attr_name = "CPU: Power"
+    _attr_icon = "mdi:flash"
+    _attr_device_class = SensorDeviceClass.POWER
+    _attr_native_unit_of_measurement = UnitOfPower.WATT
+    _attr_state_class = SensorStateClass.MEASUREMENT
+
+    def __init__(self, coordinator: ZimaOSCoordinator, entry: ConfigEntry) -> None:
+        super().__init__(coordinator, entry, "cpu_power")
+
+    @property
+    def native_value(self) -> float | None:
+        return (self.coordinator.data or {}).get("cpu", {}).get("power_watts")
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {"entity_role": "cpu_power"}
 
 
 class ZimaOSMemoryUsageSensor(ZimaOSDeviceEntity, SensorEntity):
@@ -657,6 +684,11 @@ class ZimaOSVolumeUsageSensor(ZimaOSDeviceEntity, SensorEntity):
         return {}
 
     @property
+    def available(self) -> bool:
+        """Return True while the storage volume still exists."""
+        return super().available and bool(self._vol())
+
+    @property
     def name(self) -> str:
         vol = self._vol()
         label = vol.get("name") or vol.get("mount_point") or self._volume_id
@@ -695,6 +727,11 @@ class ZimaOSDiskHealthSensor(ZimaOSDeviceEntity, SensorEntity):
             if disk.get("id") == self._disk_id:
                 return disk
         return {}
+
+    @property
+    def available(self) -> bool:
+        """Return True while the physical disk is present."""
+        return super().available and bool(self._disk())
 
     @property
     def name(self) -> str:
@@ -740,6 +777,11 @@ class ZimaOSRaidStateSensor(ZimaOSDeviceEntity, SensorEntity):
             if raid.get("id") == self._raid_id:
                 return raid
         return {}
+
+    @property
+    def available(self) -> bool:
+        """Return True while the RAID array exists."""
+        return super().available and bool(self._raid())
 
     @property
     def name(self) -> str:

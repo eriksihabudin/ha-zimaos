@@ -1,5 +1,5 @@
 /**
- * ZimaOS Command Center Card & Visual Editor (v2.2.1)
+ * ZimaOS Command Center Card & Visual Editor (v2.3.0)
  * Complete Material Design 3 Expressive (m3.material.io) &
  * Material Web (material-components/material-web) ground-up architecture:
  * - Authentic M3 Neutral Surface Container hierarchy & Expressive color roles
@@ -15,7 +15,7 @@
 const DOMAIN = "zimaos";
 const CARD_TAG = "zimaos-card";
 const EDITOR_TAG = "zimaos-card-editor";
-const CARD_VERSION = "2.2.1";
+const CARD_VERSION = "2.3.0";
 
 const DEFAULT_CONFIG = {
   type: `custom:${CARD_TAG}`,
@@ -25,6 +25,7 @@ const DEFAULT_CONFIG = {
   theme_mode: "auto",
   network_style: "fiber",
   network_speed_mode: "realtime",
+  language: "auto",
   layout: "tabbed",
   default_tab: "overview",
   animations: true,
@@ -60,6 +61,289 @@ const NETWORK_SPEED_MODES = {
   constant: "Konstan",
   off: "Statis",
 };
+
+const I18N = {
+  id: {
+    tabOverview: "Ringkasan",
+    tabApps: "Aplikasi",
+    tabStorage: "Storage",
+    tabSystem: "Sistem",
+    online: "Online",
+    offline: "Offline",
+    updateAvailable: "Update Tersedia",
+    resourcesTitle: "Sumber Daya NAS",
+    memory: "Memori",
+    storage: "Storage",
+    core: "Core",
+    diskMax: "Disk Maks",
+    vmActive: "VM Aktif",
+    netTitle: "Traffic Jaringan Live",
+    netLabel: "Jaringan",
+    idle: "Idle",
+    peak: "Maks",
+    download: "Download",
+    upload: "Upload",
+    baysTitle: "Slot Drive NAS",
+    baysHint: "Klik drive untuk detail",
+    chassisStorage: "Chassis Storage",
+    driveUnit: "Drive",
+    smartOk: "S.M.A.R.T. OK",
+    checkDrive: "Periksa Drive",
+    type: "Tipe",
+    capacity: "Kapasitas",
+    powerOn: "Nyala",
+    hours: "jam",
+    wear: "Wear",
+    healthy: "Sehat",
+    unhealthy: "Bermasalah",
+    statApps: "Aplikasi Aktif",
+    statAppUpd: "Update App",
+    statPools: "Volume Pool",
+    statRaid: "RAID Array",
+    statUsb: "Drive USB",
+    appsTitle: "Aplikasi Docker",
+    searchPlaceholder: "Cari aplikasi atau port...",
+    appsHidden: "Daftar aplikasi disembunyikan di konfigurasi card.",
+    filterAll: "Semua",
+    filterRunning: "Aktif",
+    filterStopped: "Berhenti",
+    filterUpdate: "Update",
+    shownSuffix: "tampil",
+    noMatchingApps: "Tidak ada aplikasi yang cocok dengan filter.",
+    appRunning: "Berjalan",
+    appStopped: "Berhenti",
+    openWebUi: "Buka Web UI",
+    updateImage: "Update Image",
+    storagePools: "Storage Pool & Volume",
+    volumeUnit: "Volume",
+    noVolumes: "Belum ada volume terpasang.",
+    raidArrays: "RAID Arrays",
+    arrayUnit: "Array",
+    active: "aktif",
+    disksTitle: "Disk Fisik & S.M.A.R.T.",
+    noDisks: "Data disk fisik tidak tersedia.",
+    usbTitle: "Penyimpanan USB",
+    connected: "Terhubung",
+    usbAutoMount: "USB Auto-Mount Otomatis",
+    hostInfo: "Informasi Host ZimaOS",
+    openZimaUi: "Buka ZimaOS UI",
+    hwModel: "Model Hardware",
+    arch: "Arsitektur",
+    zimaVer: "Versi ZimaOS",
+    processor: "Prosesor",
+    ramLabel: "Memori RAM",
+    gpuLabel: "Grafis (GPU)",
+    kernel: "Kernel Linux",
+    smbRow: "Samba Shares / Koneksi",
+    smbShare: "Share",
+    gpuTelemetry: "GPU Telemetry",
+    gpuUsage: "Utilisasi GPU",
+    gpuTemp: "Suhu GPU",
+    upsTitle: "UPS Power Protection",
+    acNormal: "AC Normal",
+    batteryMode: "Baterai",
+    upsUnit: "Unit UPS",
+    battery: "Baterai",
+    powerLoad: "Beban Daya",
+    vmTitle: "Virtual Machines (ZVM)",
+    servicesTitle: "Layanan ZimaOS",
+    powerDiagTitle: "Kontrol Daya & Diagnostik",
+    btnRefresh: "Segarkan Data",
+    btnProbe: "Deep API Probe",
+    btnWake: "Nyalakan (WoL)",
+    btnReboot: "Reboot NAS",
+    btnShutdown: "Matikan NAS",
+    confirmRebootTitle: "Konfirmasi Reboot NAS?",
+    confirmRebootDesc: "ZimaOS akan di-restart ulang. Layanan Docker dan share SMB akan berhenti sementara.",
+    confirmRebootBtn: "Ya, Reboot Sekarang",
+    confirmShutdownTitle: "Konfirmasi Matikan NAS?",
+    confirmShutdownDesc: "NAS ZimaOS akan dimatikan sepenuhnya. Anda harus menyalakan hardware secara fisik atau Wake-on-LAN.",
+    confirmShutdownBtn: "Ya, Matikan Sekarang",
+    cancel: "Batal",
+    toastRefresh: "Menyegarkan data ZimaOS...",
+    toastReboot: "Perintah reboot dikirim ke ZimaOS",
+    toastShutdown: "Perintah shutdown dikirim ke ZimaOS",
+    toastWake: "Paket Wake-on-LAN dikirim ke ZimaOS",
+    toastProbe: "Deep API Probe dikirim — cek menu Notifications HA",
+    toastStarting: "Menyalakan",
+    toastStopping: "Menghentikan",
+    toastRestarting: "Me-restart",
+    toastUpdating: "Memperbarui image",
+    edTitle: "Judul Card (Opsional)",
+    edTitlePh: "Otomatis dari perangkat ZimaOS",
+    edDev: "Perangkat NAS ZimaOS",
+    edDevAuto: "Otomatis (ZimaOS Pertama)",
+    edLayout: "Mode Tampilan",
+    edTab: "Tab Awal",
+    edColorTheme: "Tema Warna",
+    edThemeMode: "Mode Tema",
+    edNetStyle: "Gaya Jaringan",
+    edNetSpeed: "Animasi Trafik",
+    edLang: "Bahasa",
+    edMaxApps: "Maksimal Aplikasi",
+    edOptionsHdr: "Opsi Tampilan & Animasi M3",
+    optAuto: "Otomatis",
+    optAutoHa: "Otomatis (HA)",
+    optDark: "Gelap",
+    optLight: "Terang",
+    optHide: "Sembunyikan",
+    optConstant: "Konstan",
+    optStatic: "Statis",
+    tAnimations: "Animasi Spring M3",
+    tResources: "Gauge CPU, RAM & Storage",
+    tNetwork: "Traffic Jaringan Live",
+    tStorage: "Visual Drive Bay & Storage",
+    tApps: "Daftar & Kontrol Aplikasi",
+    tCompact: "Mode Ringkas (Compact)",
+  },
+  en: {
+    tabOverview: "Overview",
+    tabApps: "Apps",
+    tabStorage: "Storage",
+    tabSystem: "System",
+    online: "Online",
+    offline: "Offline",
+    updateAvailable: "Update Available",
+    resourcesTitle: "NAS Resources",
+    memory: "Memory",
+    storage: "Storage",
+    core: "Cores",
+    diskMax: "Disk Max",
+    vmActive: "VMs Active",
+    netTitle: "Live Network Traffic",
+    netLabel: "Network",
+    idle: "Idle",
+    peak: "Peak",
+    download: "Download",
+    upload: "Upload",
+    baysTitle: "NAS Drive Bays",
+    baysHint: "Tap drive for details",
+    chassisStorage: "Storage Chassis",
+    driveUnit: "Drives",
+    smartOk: "S.M.A.R.T. OK",
+    checkDrive: "Check Drive",
+    type: "Type",
+    capacity: "Capacity",
+    powerOn: "On",
+    hours: "hrs",
+    wear: "Wear",
+    healthy: "Healthy",
+    unhealthy: "Unhealthy",
+    statApps: "Active Apps",
+    statAppUpd: "App Updates",
+    statPools: "Storage Pools",
+    statRaid: "RAID Arrays",
+    statUsb: "USB Drives",
+    appsTitle: "Docker Apps",
+    searchPlaceholder: "Search apps or ports...",
+    appsHidden: "App list is hidden in card configuration.",
+    filterAll: "All",
+    filterRunning: "Running",
+    filterStopped: "Stopped",
+    filterUpdate: "Update",
+    shownSuffix: "shown",
+    noMatchingApps: "No apps match the filter.",
+    appRunning: "Running",
+    appStopped: "Stopped",
+    openWebUi: "Open Web UI",
+    updateImage: "Update Image",
+    storagePools: "Storage Pools & Volumes",
+    volumeUnit: "Volumes",
+    noVolumes: "No volumes mounted.",
+    raidArrays: "RAID Arrays",
+    arrayUnit: "Arrays",
+    active: "active",
+    disksTitle: "Physical Disks & S.M.A.R.T.",
+    noDisks: "Physical disk telemetry unavailable.",
+    usbTitle: "USB Storage",
+    connected: "Connected",
+    usbAutoMount: "USB Auto-Mount",
+    hostInfo: "ZimaOS Host Info",
+    openZimaUi: "Open ZimaOS UI",
+    hwModel: "Hardware Model",
+    arch: "Architecture",
+    zimaVer: "ZimaOS Version",
+    processor: "Processor",
+    ramLabel: "Memory",
+    gpuLabel: "Graphics (GPU)",
+    kernel: "Linux Kernel",
+    smbRow: "Samba Shares / Connections",
+    smbShare: "Shares",
+    gpuTelemetry: "GPU Telemetry",
+    gpuUsage: "GPU Utilization",
+    gpuTemp: "GPU Temp",
+    upsTitle: "UPS Power Protection",
+    acNormal: "AC Online",
+    batteryMode: "Battery",
+    upsUnit: "UPS Unit",
+    battery: "Battery",
+    powerLoad: "Power Load",
+    vmTitle: "Virtual Machines (ZVM)",
+    servicesTitle: "ZimaOS Services",
+    powerDiagTitle: "Power & Diagnostics",
+    btnRefresh: "Refresh Data",
+    btnProbe: "Deep API Probe",
+    btnWake: "Wake NAS (WoL)",
+    btnReboot: "Reboot NAS",
+    btnShutdown: "Shutdown NAS",
+    confirmRebootTitle: "Confirm NAS Reboot?",
+    confirmRebootDesc: "ZimaOS will reboot. Docker apps and SMB shares will stop temporarily.",
+    confirmRebootBtn: "Yes, Reboot Now",
+    confirmShutdownTitle: "Confirm NAS Shutdown?",
+    confirmShutdownDesc: "ZimaOS will shut down completely. Physical power or Wake-on-LAN is required to turn it back on.",
+    confirmShutdownBtn: "Yes, Shut Down",
+    cancel: "Cancel",
+    toastRefresh: "Refreshing ZimaOS data...",
+    toastReboot: "Reboot command sent to ZimaOS",
+    toastShutdown: "Shutdown command sent to ZimaOS",
+    toastWake: "Wake-on-LAN packet sent to ZimaOS",
+    toastProbe: "Deep API Probe sent — check HA Notifications",
+    toastStarting: "Starting",
+    toastStopping: "Stopping",
+    toastRestarting: "Restarting",
+    toastUpdating: "Updating image",
+    edTitle: "Card Title (Optional)",
+    edTitlePh: "Auto from ZimaOS device",
+    edDev: "ZimaOS NAS Device",
+    edDevAuto: "Auto (First ZimaOS)",
+    edLayout: "Layout Mode",
+    edTab: "Default Tab",
+    edColorTheme: "Color Theme",
+    edThemeMode: "Theme Mode",
+    edNetStyle: "Network Style",
+    edNetSpeed: "Traffic Motion",
+    edLang: "Language",
+    edMaxApps: "Max Apps Shown",
+    edOptionsHdr: "Display & M3 Animation Options",
+    optAuto: "Auto",
+    optAutoHa: "Auto (HA)",
+    optDark: "Dark",
+    optLight: "Light",
+    optHide: "Hide",
+    optConstant: "Constant",
+    optStatic: "Static",
+    tAnimations: "M3 Spring Animations",
+    tResources: "CPU, RAM & Storage Gauges",
+    tNetwork: "Live Network Traffic",
+    tStorage: "Drive Bays & Storage",
+    tApps: "Apps List & Controls",
+    tCompact: "Compact Mode",
+  },
+};
+
+function _resolveLang(config, hass) {
+  const pref = config && config.language;
+  if (pref === "en") return "en";
+  if (pref === "id") return "id";
+  const raw = hass && (hass.language || (hass.locale && hass.locale.language));
+  if (!raw) return "id";
+  return /^(id|ms)\b/i.test(String(raw).trim()) ? "id" : "en";
+}
+
+function _t(lang, key) {
+  const dict = I18N[lang] || I18N.id;
+  return dict[key] !== undefined ? dict[key] : (I18N.id[key] || key);
+}
 
 function _parseColorLuminance(cssColor) {
   const s = String(cssColor || "").trim().toLowerCase();
@@ -138,12 +422,17 @@ const PREVIEW_STATES = {
   cpuUsage: {
     entity_id: "sensor.zimaos_cpu_usage",
     state: "21.4",
-    attributes: { entity_role: "cpu_usage", cores: 10, model: "intel", temperature: 47 },
+    attributes: { entity_role: "cpu_usage", cores: 10, model: "intel", temperature: 47, power_watts: 11.8 },
   },
   cpuTemp: {
     entity_id: "sensor.zimaos_cpu_temperature",
     state: "47",
     attributes: { entity_role: "cpu_temperature" },
+  },
+  cpuPower: {
+    entity_id: "sensor.zimaos_cpu_power",
+    state: "11.8",
+    attributes: { entity_role: "cpu_power" },
   },
   memoryUsage: {
     entity_id: "sensor.zimaos_memory_usage",
@@ -264,6 +553,7 @@ const PREVIEW_STATES = {
   },
   appSwitches: {},
   refreshButton: { entity_id: "button.zimaos_debug_refresh_data", state: "unknown", attributes: { entity_role: "refresh" } },
+  wakeButton: { entity_id: "button.zimaos_system_wake_wol", state: "unknown", attributes: { entity_role: "wake" } },
   rebootButton: { entity_id: "button.zimaos_system_reboot", state: "unknown", attributes: { entity_role: "reboot" } },
   shutdownButton: { entity_id: "button.zimaos_system_shutdown", state: "unknown", attributes: { entity_role: "shutdown" } },
 };
@@ -292,14 +582,16 @@ function _num(val, fallback = null) {
   return Number.isFinite(n) ? n : fallback;
 }
 
-function _fmtDuration(secVal) {
+function _fmtDuration(secVal, lang = "id") {
   const sec = _num(secVal);
   if (sec === null || sec <= 0) return null;
   const d = Math.floor(sec / 86400);
   const h = Math.floor((sec % 86400) / 3600);
   const m = Math.floor((sec % 3600) / 60);
-  if (d > 0) return `${d}h ${h}j ${m}m`;
-  if (h > 0) return `${h}j ${m}m`;
+  const du = lang === "en" ? "d" : "h";
+  const hu = lang === "en" ? "h" : "j";
+  if (d > 0) return `${d}${du} ${h}${hu} ${m}m`;
+  if (h > 0) return `${h}${hu} ${m}m`;
   return `${m}m`;
 }
 
@@ -391,6 +683,7 @@ function _uiIconSvg(name, cls = "") {
     usb: '<path d="M15 7v4h1v2h-3V5h2l-3-4-3 4h2v8H8v-2.07c.7-.37 1.2-1.08 1.2-1.93a2.2 2.2 0 1 0-4.4 0c0 .85.5 1.56 1.2 1.93V13a2 2 0 0 0 2 2h3v3.05A2 2 0 1 0 14 20a2 2 0 0 0-1-1.95V15h3a2 2 0 0 0 2-2v-2h1V7h-4z" fill="currentColor"/>',
     host: '<path d="M4 3h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm0 11h16a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2zm2-8v3h3V6H6zm0 10v2h3v-2H6z" fill="currentColor"/>',
     globe: '<path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm6.93 6h-2.95a15.65 15.65 0 0 0-1.38-3.56A8.03 8.03 0 0 1 18.93 8zM12 4.04c.83 1.2 1.48 2.53 1.91 3.96h-3.82c.43-1.43 1.08-2.76 1.91-3.96zM4.26 14C4.1 13.36 4 12.69 4 12s.1-1.36.26-2h3.38c-.08.66-.14 1.32-.14 2s.06 1.34.14 2H4.26zm.81 2h2.95a15.65 15.65 0 0 0 1.38 3.56A8.03 8.03 0 0 1 5.07 16zm2.95-8H5.07a8.03 8.03 0 0 1 4.33-3.56A15.65 15.65 0 0 0 8.02 8zM12 19.96c-.83-1.2-1.48-2.53-1.91-3.96h3.82c-.43 1.43-1.08 2.76-1.91 3.96zM14.34 14H9.66c-.09-.66-.16-1.32-.16-2s.07-1.35.16-2h4.68c.09.65.16 1.32.16 2s-.07 1.34-.16 2zm.25 5.56c.6-1.11 1.06-2.31 1.38-3.56h2.95a8.03 8.03 0 0 1-4.33 3.56zM16.36 14c.08-.66.14-1.32.14-2s-.06-1.34-.14-2h3.38c.16.64.26 1.31.26 2s-.1 1.36-.26 2h-3.38z" fill="currentColor"/>',
+    bolt: '<path d="M11 21h-1l1-7H7.5c-.58 0-.57-.32-.38-.66l4.92-9.34h1l-1 7h3.51c.49 0 .56.33.47.51L11 21z" fill="currentColor"/>',
   };
   return `<svg class="ui-ico ${cls}" viewBox="0 0 24 24" aria-hidden="true">${icons[name] || ""}</svg>`;
 }
@@ -561,8 +854,9 @@ const _SPECTRUM_WEIGHTS = [
   0.70, 0.92, 1.00, 0.84, 0.62, 0.44, 0.34, 0.54, 0.76, 0.86, 0.48,
 ];
 
-function _networkBridgeHtml(style) {
+function _networkBridgeHtml(style, netLabel = "Jaringan") {
   if (style === "none") return "";
+  const safeNetLabel = _esc(netLabel || "Jaringan");
 
   if (style === "ethernet") {
     return `
@@ -593,7 +887,7 @@ function _networkBridgeHtml(style) {
           </g>
         </svg>
       </div>
-      <span class="bridge-pill alt">Jaringan <span class="bridge-led up"></span></span>
+      <span class="bridge-pill alt">${safeNetLabel} <span class="bridge-led up"></span></span>
     `;
   }
 
@@ -613,7 +907,7 @@ function _networkBridgeHtml(style) {
       <div class="bridge-track">
         <div class="sp-wrap">${barsHtml}</div>
       </div>
-      <span class="bridge-pill alt">${_uiIconSvg("globe", "bridge-ico")} Jaringan</span>
+      <span class="bridge-pill alt">${_uiIconSvg("globe", "bridge-ico")} ${safeNetLabel}</span>
     `;
   }
 
@@ -631,7 +925,7 @@ function _networkBridgeHtml(style) {
           <div class="fiber-rail"><span class="rail-bead up lag"></span></div>
         </div>
       </div>
-      <span class="bridge-pill alt">${_uiIconSvg("globe", "bridge-ico")} Jaringan</span>
+      <span class="bridge-pill alt">${_uiIconSvg("globe", "bridge-ico")} ${safeNetLabel}</span>
     `;
   }
 
@@ -648,7 +942,7 @@ function _networkBridgeHtml(style) {
         <span class="wavy-cap down"></span>
         <span class="wavy-cap up"></span>
       </div>
-      <span class="bridge-pill alt">Jaringan</span>
+      <span class="bridge-pill alt">${safeNetLabel}</span>
     `;
   }
 
@@ -666,7 +960,7 @@ function _networkBridgeHtml(style) {
         </div>
       </div>
     </div>
-    <span class="bridge-pill alt">${_uiIconSvg("globe", "bridge-ico")} Jaringan</span>
+    <span class="bridge-pill alt">${_uiIconSvg("globe", "bridge-ico")} ${safeNetLabel}</span>
   `;
 }
 
@@ -1083,6 +1377,14 @@ const CARD_CSS = `
     display: inline-flex; align-items: center; gap: 7px;
     font-size: 11.5px; font-weight: 700;
   }
+  .is-clickable {
+    cursor: pointer;
+    transition:
+      transform 250ms var(--md-sys-motion-spring-fast-spatial),
+      border-color 180ms var(--md-sys-motion-spring-fast-effects);
+  }
+  .is-clickable:hover { border-color: color-mix(in srgb, var(--md-sys-color-primary) 42%, transparent); }
+  .is-clickable:active { transform: scale(0.985); }
 
   /* ------------------------------------------------------------------
    * Authentic M3 Navigation Bar (Icon Pill + Label Stack)
@@ -1706,6 +2008,7 @@ class ZimaOSCard extends HTMLElement {
     this._fp = {};
     this._optimistic = new Map();
     this._activeRipples = [];
+    this._lang = "id";
   }
 
   static getConfigElement() {
@@ -1851,7 +2154,7 @@ class ZimaOSCard extends HTMLElement {
         <div id="tab-overview" class="tab-panel">
           <div id="sec-resources" class="section"></div>
           <div id="sec-network-wrap" class="section">
-            <div class="section-title"><span>Traffic Jaringan Live</span><span id="net-iface-meta" class="section-meta">LAN</span></div>
+            <div class="section-title"><span id="net-title-lbl">Traffic Jaringan Live</span><span id="net-iface-meta" class="section-meta">LAN</span></div>
             <div class="net-shell">
               <div id="net-bridge-slot" class="flow-bridge"></div>
               <div id="sec-network" class="traffic-grid"></div>
@@ -1863,7 +2166,7 @@ class ZimaOSCard extends HTMLElement {
 
         <div id="tab-apps" class="tab-panel section">
           <div class="section-title">
-            <span>Aplikasi Docker</span>
+            <span id="apps-title-lbl">Aplikasi Docker</span>
             <span id="apps-count-lbl" class="section-meta"></span>
           </div>
           <div id="sec-apps-toolbar" class="toolbar">
@@ -1936,9 +2239,11 @@ class ZimaOSCard extends HTMLElement {
       systemOnline: null,
       osVersion: null,
       osUpdate: null,
+      osUpdateEntity: null,
       uptime: null,
       cpuUsage: null,
       cpuTemp: null,
+      cpuPower: null,
       memoryUsage: null,
       storageUsage: null,
       storageFree: null,
@@ -1958,6 +2263,7 @@ class ZimaOSCard extends HTMLElement {
       usbAutoMount: null,
       appSwitches: {},
       refreshButton: null,
+      wakeButton: null,
       rebootButton: null,
       shutdownButton: null,
     };
@@ -1974,6 +2280,7 @@ class ZimaOSCard extends HTMLElement {
         else if (role === "uptime" || id.endsWith("_uptime")) res.uptime = st;
         else if (role === "cpu_usage" || id.endsWith("_cpu_usage")) res.cpuUsage = st;
         else if (role === "cpu_temperature" || id.endsWith("_cpu_temperature")) res.cpuTemp = st;
+        else if (role === "cpu_power" || id.endsWith("_cpu_power")) res.cpuPower = st;
         else if (role === "memory_usage" || id.endsWith("_memory_usage")) res.memoryUsage = st;
         else if (role === "storage_usage" || id.endsWith("_storage_usage")) res.storageUsage = st;
         else if (role === "storage_free" || id.endsWith("_storage_free_space")) res.storageFree = st;
@@ -1993,11 +2300,14 @@ class ZimaOSCard extends HTMLElement {
         else if (role === "raid_problem" || id.endsWith("_raid_problem")) res.raidProblem = st;
         else if (role === "os_update" || id.endsWith("_system_update_available")) res.osUpdate = st;
         else if (role === "ups_online" || id.endsWith("_ups_power")) res.upsOnline = st;
+      } else if (dom === "update") {
+        if (role === "os_update_entity" || id.endsWith("_firmware_update")) res.osUpdateEntity = st;
       } else if (dom === "switch") {
         if (role === "usb_auto_mount" || id.endsWith("_usb_auto_mount")) res.usbAutoMount = st;
         else if (role === "app_switch" && a.app_id) res.appSwitches[a.app_id] = st;
       } else if (dom === "button") {
         if (role === "refresh" || id.endsWith("_refresh_data")) res.refreshButton = st;
+        else if (role === "wake" || id.endsWith("_wake_wol") || id.endsWith("_wake")) res.wakeButton = st;
         else if (role === "reboot" || id.endsWith("_reboot")) res.rebootButton = st;
         else if (role === "shutdown" || id.endsWith("_shutdown")) res.shutdownButton = st;
       }
@@ -2079,6 +2389,22 @@ class ZimaOSCard extends HTMLElement {
       card.dataset.explicitMode = th.explicit ? "true" : "false";
     }
 
+    const lang = _resolveLang(this._config, this._hass);
+    this._lang = lang;
+
+    const netTitleEl = root.getElementById("net-title-lbl");
+    if (netTitleEl && netTitleEl.textContent !== _t(lang, "netTitle")) {
+      netTitleEl.textContent = _t(lang, "netTitle");
+    }
+    const appsTitleEl = root.getElementById("apps-title-lbl");
+    if (appsTitleEl && appsTitleEl.textContent !== _t(lang, "appsTitle")) {
+      appsTitleEl.textContent = _t(lang, "appsTitle");
+    }
+    const searchEl = root.getElementById("app-search");
+    if (searchEl && searchEl.placeholder !== _t(lang, "searchPlaceholder")) {
+      searchEl.placeholder = _t(lang, "searchPlaceholder");
+    }
+
     this._renderHeader(data);
     this._renderToast();
     this._renderTabBar();
@@ -2122,6 +2448,7 @@ class ZimaOSCard extends HTMLElement {
   }
 
   _renderHeader(data) {
+    const lang = this._lang || "id";
     const infoAttrs = (data.systemInfo && data.systemInfo.attributes) || {};
     const title = this._config.title || infoAttrs.hostname || (data.systemInfo && data.systemInfo.state) || "ZimaOS NAS";
     const online = data.systemOnline ? data.systemOnline.state === "on" : true;
@@ -2129,19 +2456,20 @@ class ZimaOSCard extends HTMLElement {
       ? data.osVersion.state
       : (infoAttrs.os_version || "");
     const hasUpdate = (data.osUpdate && data.osUpdate.state === "on") || Boolean(infoAttrs.update_available);
-    const uptimeStr = data.uptime ? _fmtDuration(data.uptime.state) : null;
+    const updEntId = (data.osUpdateEntity && data.osUpdateEntity.entity_id) || (data.osUpdate && data.osUpdate.entity_id) || "";
+    const uptimeStr = data.uptime ? _fmtDuration(data.uptime.state, lang) : null;
     const verChip = osVer && osVer !== "Unknown"
       ? (String(osVer).startsWith("v") || String(osVer).startsWith("V") ? osVer : `v${osVer}`)
       : "";
 
-    const fp = `${title}|${online}|${osVer}|${hasUpdate}|${uptimeStr}|${infoAttrs.model || ""}`;
+    const fp = `${lang}|${title}|${online}|${osVer}|${hasUpdate}|${updEntId}|${uptimeStr}|${infoAttrs.model || ""}`;
     this._setSectionHtml("sec-header", "header", fp, () => `
       <div class="hero-card">
         <div class="hero-top">
           <div class="hero-meta">
             <div class="hero-eyebrow">
               <span class="pill ${online ? "online" : "offline"}">
-                <span class="dot"></span>${online ? "Online" : "Offline"}
+                <span class="dot"></span>${_esc(_t(lang, online ? "online" : "offline"))}
               </span>
             </div>
             <div class="hdr-title">${_esc(title)}</div>
@@ -2154,9 +2482,9 @@ class ZimaOSCard extends HTMLElement {
           ${_nasSvg(online)}
         </div>
         ${hasUpdate ? `
-          <div class="hero-update-banner">
+          <div class="hero-update-banner ${updEntId ? "is-clickable" : ""}" ${updEntId ? `data-action="more-info" data-entity="${_esc(updEntId)}"` : ""}>
             ${_uiIconSvg("update")}
-            <span>Update Tersedia</span>
+            <span>${_esc(_t(lang, "updateAvailable"))}</span>
           </div>
         ` : ""}
       </div>
@@ -2164,24 +2492,26 @@ class ZimaOSCard extends HTMLElement {
   }
 
   _renderTabBar() {
+    const lang = this._lang || "id";
     const tabs = [
-      ["overview", "Ringkasan"],
-      ["apps", "Aplikasi"],
-      ["storage", "Storage"],
-      ["system", "Sistem"],
+      ["overview", _t(lang, "tabOverview")],
+      ["apps", _t(lang, "tabApps")],
+      ["storage", _t(lang, "tabStorage")],
+      ["system", _t(lang, "tabSystem")],
     ];
-    const fp = `${this._activeTab}|${this._config.layout}`;
+    const fp = `${lang}|${this._activeTab}|${this._config.layout}`;
     this._setSectionHtml("tab-bar", "tabBar", fp, () =>
       tabs.map(([id, lbl]) => `
         <button class="tab-btn ${this._activeTab === id ? "active" : ""}" data-action="tab" data-tab="${id}">
           <span class="m3-nav-pill">${_tabIconSvg(id)}</span>
-          <span class="m3-nav-lbl">${lbl}</span>
+          <span class="m3-nav-lbl">${_esc(lbl)}</span>
         </button>
       `).join("")
     );
   }
 
   _renderResources(data) {
+    const lang = this._lang || "id";
     const el = this.shadowRoot.getElementById("sec-resources");
     if (this._config.show_resources === false) {
       el.classList.add("hidden");
@@ -2199,22 +2529,28 @@ class ZimaOSCard extends HTMLElement {
 
     const memSub = (memAttrs.used_gb !== undefined && memAttrs.total_gb) ? `${memAttrs.used_gb}/${memAttrs.total_gb} GB` : "";
     const stSub = _fmtGbPair(stAttrs.used_gb, stAttrs.total_gb);
-    const cpuSub = cpuAttrs.cores ? `${cpuAttrs.cores} Core` : "";
+    const cpuSub = cpuAttrs.cores ? `${cpuAttrs.cores} ${_t(lang, "core")}` : "";
 
     const cpuTemp = data.cpuTemp ? _num(data.cpuTemp.state) : _num(cpuAttrs.temperature);
+    const cpuPower = data.cpuPower ? _num(data.cpuPower.state) : _num(cpuAttrs.power_watts);
     const diskMaxTemp = data.diskMaxTemp ? _num(data.diskMaxTemp.state) : null;
     const gpuPct = data.gpuUsage ? _num(data.gpuUsage.state) : null;
     const upsBat = data.upsBattery ? _num(data.upsBattery.state) : null;
     const vmsRun = data.vmsRunning ? _num(data.vmsRunning.state) : null;
 
-    const chips = [];
-    if (cpuTemp !== null) chips.push(["temp", `CPU: ${cpuTemp}°C`]);
-    if (diskMaxTemp !== null) chips.push(["disk", `Disk Maks: ${diskMaxTemp}°C`]);
-    if (gpuPct !== null) chips.push(["gpu", `GPU: ${Math.round(gpuPct)}%`]);
-    if (upsBat !== null) chips.push(["ups", `UPS: ${Math.round(upsBat)}%`]);
-    if (vmsRun !== null) chips.push(["vm", `VM Aktif: ${vmsRun}`]);
+    const cpuEnt = data.cpuUsage ? data.cpuUsage.entity_id : "";
+    const memEnt = data.memoryUsage ? data.memoryUsage.entity_id : "";
+    const stEnt = data.storageUsage ? data.storageUsage.entity_id : "";
 
-    const fp = `${cpuPct}|${memPct}|${stPct}|${memSub}|${stSub}|${cpuSub}|${chips.map((c) => c[1]).join(",")}`;
+    const chips = [];
+    if (cpuTemp !== null) chips.push(["temp", `CPU: ${cpuTemp}°C`, (data.cpuTemp && data.cpuTemp.entity_id) || cpuEnt]);
+    if (cpuPower !== null) chips.push(["bolt", `CPU: ${cpuPower}W`, (data.cpuPower && data.cpuPower.entity_id) || cpuEnt]);
+    if (diskMaxTemp !== null) chips.push(["disk", `${_t(lang, "diskMax")}: ${diskMaxTemp}°C`, data.diskMaxTemp ? data.diskMaxTemp.entity_id : ""]);
+    if (gpuPct !== null) chips.push(["gpu", `GPU: ${Math.round(gpuPct)}%`, data.gpuUsage ? data.gpuUsage.entity_id : ""]);
+    if (upsBat !== null) chips.push(["ups", `UPS: ${Math.round(upsBat)}%`, data.upsBattery ? data.upsBattery.entity_id : ""]);
+    if (vmsRun !== null) chips.push(["vm", `${_t(lang, "vmActive")}: ${vmsRun}`, data.vmsRunning ? data.vmsRunning.entity_id : ""]);
+
+    const fp = `${lang}|${cpuPct}|${memPct}|${stPct}|${memSub}|${stSub}|${cpuSub}|${cpuPower}|${chips.map((c) => c[1]).join(",")}`;
     this._setSectionHtml("sec-resources", "resources", fp, () => {
       const cpuTone = cpuPct !== null && cpuPct > 85 ? "bad" : (cpuPct !== null && cpuPct > 70 ? "warn" : "primary");
       const memTone = memPct !== null && memPct > 85 ? "bad" : (memPct !== null && memPct > 75 ? "warn" : "primary");
@@ -2222,27 +2558,27 @@ class ZimaOSCard extends HTMLElement {
       const memCardCls = memTone === "bad" ? "bad" : (memTone === "warn" ? "warn" : "mem");
       const stCardCls = stTone === "bad" ? "bad" : (stTone === "warn" ? "warn" : "st");
       return `
-        <div class="section-title"><span>Sumber Daya NAS</span></div>
+        <div class="section-title"><span>${_esc(_t(lang, "resourcesTitle"))}</span></div>
         <div class="bento-compute">
-          <div class="bento-hero-cpu">
+          <div class="bento-hero-cpu ${cpuEnt ? "is-clickable" : ""}" ${cpuEnt ? `data-action="more-info" data-entity="${_esc(cpuEnt)}"` : ""}>
             ${_wavyCircularGaugeSvg(cpuPct, "CPU", cpuSub, cpuTone)}
             ${cpuSub ? `<span class="cpu-core-pill">${_esc(cpuSub)}</span>` : ""}
           </div>
           <div class="bento-stack">
-            <div class="bento-metric-card ${memCardCls}">
+            <div class="bento-metric-card ${memCardCls} ${memEnt ? "is-clickable" : ""}" ${memEnt ? `data-action="more-info" data-entity="${_esc(memEnt)}"` : ""}>
               <div class="bento-metric-head">
                 <div>
-                  <div class="bento-metric-title">Memori</div>
+                  <div class="bento-metric-title">${_esc(_t(lang, "memory"))}</div>
                   ${memSub ? `<div class="bento-metric-sub">${_esc(memSub)}</div>` : ""}
                 </div>
                 <div class="bento-metric-pct">${memPct !== null ? `${Math.round(memPct)}%` : "--"}</div>
               </div>
               ${_m3ProgressBarHtml(memPct ?? 0, memTone, false)}
             </div>
-            <div class="bento-metric-card ${stCardCls}">
+            <div class="bento-metric-card ${stCardCls} ${stEnt ? "is-clickable" : ""}" ${stEnt ? `data-action="more-info" data-entity="${_esc(stEnt)}"` : ""}>
               <div class="bento-metric-head">
                 <div>
-                  <div class="bento-metric-title">Storage</div>
+                  <div class="bento-metric-title">${_esc(_t(lang, "storage"))}</div>
                   ${stSub ? `<div class="bento-metric-sub">${_esc(stSub)}</div>` : ""}
                 </div>
                 <div class="bento-metric-pct">${stPct !== null ? `${Math.round(stPct)}%` : "--"}</div>
@@ -2251,12 +2587,12 @@ class ZimaOSCard extends HTMLElement {
             </div>
           </div>
         </div>
-        ${chips.length ? `<div class="hw-chips">${chips.map(([ico, txt]) => `<span class="hw-chip">${_uiIconSvg(ico)} ${_esc(txt)}</span>`).join("")}</div>` : ""}
+        ${chips.length ? `<div class="hw-chips">${chips.map(([ico, txt, ent]) => `<span class="hw-chip ${ent ? "is-clickable" : ""}" ${ent ? `data-action="more-info" data-entity="${_esc(ent)}"` : ""}>${_uiIconSvg(ico)} ${_esc(txt)}</span>`).join("")}</div>` : ""}
       `;
     });
   }
 
-  _syncNetworkBridgeMotion(bridgeSlot, netStyle, speedMode, downVal, upVal, ifaces) {
+  _syncNetworkBridgeMotion(bridgeSlot, netStyle, speedMode, downVal, upVal, ifaces, lang = "id") {
     if (!bridgeSlot) return;
     const effectiveMode = this._config.animations === false ? "off" : speedMode;
     const downM = _calcFlowMetrics(downVal, effectiveMode);
@@ -2318,7 +2654,7 @@ class ZimaOSCard extends HTMLElement {
         const label = (downVal === null && upVal === null)
           ? shortIface
           : (total < 0.05
-              ? `${shortIface} • Idle`
+              ? `${shortIface} • ${_t(lang, "idle")}`
               : `${shortIface} • ${total >= 10 ? total.toFixed(0) : total.toFixed(1)} Mbps`);
         if (pillVal.textContent !== label) pillVal.textContent = label;
       }
@@ -2326,6 +2662,7 @@ class ZimaOSCard extends HTMLElement {
   }
 
   _renderNetwork(data) {
+    const lang = this._lang || "id";
     const wrap = this.shadowRoot.getElementById("sec-network-wrap");
     if (!wrap) return;
     if (this._config.show_network === false) {
@@ -2353,20 +2690,23 @@ class ZimaOSCard extends HTMLElement {
         bridgeSlot.classList.add("hidden");
       } else {
         bridgeSlot.classList.remove("hidden");
-        this._setSectionHtml("net-bridge-slot", "netBridge", netStyle, () => _networkBridgeHtml(netStyle));
-        this._syncNetworkBridgeMotion(bridgeSlot, netStyle, speedMode, downVal, upVal, ifaces);
+        this._setSectionHtml("net-bridge-slot", "netBridge", `${netStyle}|${lang}`, () => _networkBridgeHtml(netStyle, _t(lang, "netLabel")));
+        this._syncNetworkBridgeMotion(bridgeSlot, netStyle, speedMode, downVal, upVal, ifaces, lang);
       }
     }
 
-    const fp = `${downVal}|${upVal}|${this._downHistory.join(",")}|${this._upHistory.join(",")}`;
+    const downEnt = data.netDownload ? data.netDownload.entity_id : "";
+    const upEnt = data.netUpload ? data.netUpload.entity_id : "";
+    const peakLbl = _t(lang, "peak");
+    const fp = `${lang}|${downVal}|${upVal}|${this._downHistory.join(",")}|${this._upHistory.join(",")}`;
     this._setSectionHtml("sec-network", "network", fp, () => `
-      <div class="flow-card down">
-        <div class="flow-head"><span class="flow-lbl">${_uiIconSvg("down")} Download</span><span class="flow-peak">Maks ${this._peakDown.toFixed(1)}</span></div>
+      <div class="flow-card down ${downEnt ? "is-clickable" : ""}" ${downEnt ? `data-action="more-info" data-entity="${_esc(downEnt)}"` : ""}>
+        <div class="flow-head"><span class="flow-lbl">${_uiIconSvg("down")} ${_esc(_t(lang, "download"))}</span><span class="flow-peak">${_esc(peakLbl)} ${this._peakDown.toFixed(1)}</span></div>
         <div class="flow-val">${downVal !== null ? downVal.toFixed(2) : "--"}<span class="flow-unit">Mbit/s</span></div>
         ${_smoothSparkSvg(this._downHistory, "var(--md-sys-color-primary)", "zmDownGrad")}
       </div>
-      <div class="flow-card up">
-        <div class="flow-head"><span class="flow-lbl">${_uiIconSvg("up")} Upload</span><span class="flow-peak">Maks ${this._peakUp.toFixed(1)}</span></div>
+      <div class="flow-card up ${upEnt ? "is-clickable" : ""}" ${upEnt ? `data-action="more-info" data-entity="${_esc(upEnt)}"` : ""}>
+        <div class="flow-head"><span class="flow-lbl">${_uiIconSvg("up")} ${_esc(_t(lang, "upload"))}</span><span class="flow-peak">${_esc(peakLbl)} ${this._peakUp.toFixed(1)}</span></div>
         <div class="flow-val">${upVal !== null ? upVal.toFixed(2) : "--"}<span class="flow-unit">Mbit/s</span></div>
         ${_smoothSparkSvg(this._upHistory, "var(--md-sys-color-tertiary)", "zmUpGrad")}
       </div>
@@ -2374,6 +2714,7 @@ class ZimaOSCard extends HTMLElement {
   }
 
   _renderBays(data) {
+    const lang = this._lang || "id";
     const el = this.shadowRoot.getElementById("sec-bays");
     if (this._config.show_storage === false) {
       el.classList.add("hidden");
@@ -2389,13 +2730,13 @@ class ZimaOSCard extends HTMLElement {
 
     const allHealthy = disks.every((d) => d.healthy !== false);
     const selected = disks.find((d) => d.id === this._selectedBayId) || null;
-    const fp = `${JSON.stringify(disks)}|${this._selectedBayId}|${allHealthy}`;
+    const fp = `${lang}|${JSON.stringify(disks)}|${this._selectedBayId}|${allHealthy}`;
     this._setSectionHtml("sec-bays", "bays", fp, () => `
-      <div class="section-title"><span>Slot Drive NAS</span><span class="section-meta">Klik drive untuk detail</span></div>
+      <div class="section-title"><span>${_esc(_t(lang, "baysTitle"))}</span><span class="section-meta">${_esc(_t(lang, "baysHint"))}</span></div>
       <div class="faceplate-shell">
         <div class="faceplate-bar">
-          <span>Chassis Storage (${disks.length} Drive)</span>
-          <span class="faceplate-badge ${allHealthy ? "" : "bad"}">${allHealthy ? "S.M.A.R.T. OK" : "Periksa Drive"}</span>
+          <span>${_esc(_t(lang, "chassisStorage"))} (${disks.length} ${_esc(_t(lang, "driveUnit"))})</span>
+          <span class="faceplate-badge ${allHealthy ? "" : "bad"}">${_esc(_t(lang, allHealthy ? "smartOk" : "checkDrive"))}</span>
         </div>
         <div class="faceplate" style="--bay-count:${Math.min(Math.max(disks.length, 1), 6)}">
           ${disks.map((d) => {
@@ -2427,12 +2768,12 @@ class ZimaOSCard extends HTMLElement {
           <div>
             <strong>${_esc(selected.model || selected.name)}</strong>
             <div style="font-size:11px;margin-top:2px;opacity:0.92">
-              Path: ${_esc(selected.path || "-")} • Tipe: ${_esc(selected.disk_type || "-")} • Kapasitas: ${_esc(_fmtGb(selected.size_gb))}${selected.power_on_hours ? ` • Nyala ${selected.power_on_hours} jam` : ""}${selected.percentage_used !== null && selected.percentage_used !== undefined && ["NVME", "SSD"].includes(String(selected.disk_type || "").toUpperCase()) ? ` • Wear ${selected.percentage_used}%` : ""}
+              Path: ${_esc(selected.path || "-")} • ${_esc(_t(lang, "type"))}: ${_esc(selected.disk_type || "-")} • ${_esc(_t(lang, "capacity"))}: ${_esc(_fmtGb(selected.size_gb))}${selected.power_on_hours ? ` • ${_esc(_t(lang, "powerOn"))} ${selected.power_on_hours} ${_esc(_t(lang, "hours"))}` : ""}${selected.percentage_used !== null && selected.percentage_used !== undefined && ["NVME", "SSD"].includes(String(selected.disk_type || "").toUpperCase()) ? ` • ${_esc(_t(lang, "wear"))} ${selected.percentage_used}%` : ""}
             </div>
           </div>
           <div style="display:flex;align-items:center;gap:6px">
             ${selected.temperature ? `<span class="badge ${selected.temperature >= 55 ? "warn" : "ok"}">${selected.temperature}°C</span>` : ""}
-            <span class="badge ${selected.healthy !== false ? "ok" : "bad"}">${selected.healthy !== false ? "Sehat" : "Bermasalah"}</span>
+            <span class="badge ${selected.healthy !== false ? "ok" : "bad"}">${_esc(_t(lang, selected.healthy !== false ? "healthy" : "unhealthy"))}</span>
           </div>
         </div>
       ` : ""}
@@ -2440,6 +2781,7 @@ class ZimaOSCard extends HTMLElement {
   }
 
   _renderStats(data) {
+    const lang = this._lang || "id";
     const appsAttrs = (data.appsRunning && data.appsRunning.attributes) || {};
     const stAttrs = (data.storageUsage && data.storageUsage.attributes) || {};
     const running = _num(data.appsRunning && data.appsRunning.state, 0);
@@ -2449,49 +2791,50 @@ class ZimaOSCard extends HTMLElement {
     const raids = (stAttrs.raids || []).length;
     const usbCount = _num(data.usbDrives && data.usbDrives.state, (stAttrs.usb_disks || []).length);
 
-    const fp = `${running}|${totalApps}|${upgradable}|${volumes}|${raids}|${usbCount}`;
+    const fp = `${lang}|${running}|${totalApps}|${upgradable}|${volumes}|${raids}|${usbCount}`;
     this._setSectionHtml("sec-stats", "stats", fp, () => `
       <div class="stat-grid">
         <div class="stat-tile" data-action="jump-apps" data-filter="all">
           <div class="stat-num">${running}/${totalApps}</div>
-          <div class="stat-lbl">Aplikasi Aktif</div>
+          <div class="stat-lbl">${_esc(_t(lang, "statApps"))}</div>
         </div>
         <div class="stat-tile ${upgradable > 0 ? "has-update" : ""}" data-action="jump-apps" data-filter="update">
           <div class="stat-num">${upgradable}</div>
-          <div class="stat-lbl">Update App</div>
+          <div class="stat-lbl">${_esc(_t(lang, "statAppUpd"))}</div>
         </div>
         <div class="stat-tile" data-action="jump-tab" data-tab="storage">
           <div class="stat-num">${volumes}</div>
-          <div class="stat-lbl">Volume Pool</div>
+          <div class="stat-lbl">${_esc(_t(lang, "statPools"))}</div>
         </div>
         <div class="stat-tile" data-action="jump-tab" data-tab="storage">
           <div class="stat-num">${raids > 0 ? raids : usbCount}</div>
-          <div class="stat-lbl">${raids > 0 ? "RAID Array" : "Drive USB"}</div>
+          <div class="stat-lbl">${_esc(_t(lang, raids > 0 ? "statRaid" : "statUsb"))}</div>
         </div>
       </div>
     `);
   }
 
   _renderAppsSection(data) {
+    const lang = this._lang || "id";
     const el = this.shadowRoot.getElementById("sec-apps");
     if (this._config.show_apps === false) {
-      el.innerHTML = `<div class="empty-msg">Daftar aplikasi disembunyikan di konfigurasi card.</div>`;
+      el.innerHTML = `<div class="empty-msg">${_esc(_t(lang, "appsHidden"))}</div>`;
       return;
     }
 
     const filterDef = [
-      ["all", "Semua"],
-      ["running", "Aktif"],
-      ["stopped", "Berhenti"],
-      ["update", "Update"],
+      ["all", _t(lang, "filterAll")],
+      ["running", _t(lang, "filterRunning")],
+      ["stopped", _t(lang, "filterStopped")],
+      ["update", _t(lang, "filterUpdate")],
     ];
-    this._setSectionHtml("app-filters", "appFilters", this._appFilter, () =>
+    this._setSectionHtml("app-filters", "appFilters", `${lang}|${this._appFilter}`, () =>
       filterDef.map(([id, lbl]) => {
         const active = this._appFilter === id;
         return `
           <button class="filter-pill ${active ? "active" : ""}" data-action="filter-apps" data-filter="${id}">
             ${active ? _uiIconSvg("check") : ""}
-            <span>${lbl}</span>
+            <span>${_esc(lbl)}</span>
           </button>
         `;
       }).join("")
@@ -2501,6 +2844,7 @@ class ZimaOSCard extends HTMLElement {
   }
 
   _renderAppsList(data) {
+    const lang = this._lang || "id";
     const appsAttrs = (data.appsRunning && data.appsRunning.attributes) || {};
     const rawApps = Array.isArray(appsAttrs.apps) ? appsAttrs.apps : [];
     const maxApps = Math.max(1, Number(this._config.max_apps || 12));
@@ -2521,12 +2865,12 @@ class ZimaOSCard extends HTMLElement {
 
     const shown = filtered.slice(0, maxApps);
     const countLbl = this.shadowRoot.getElementById("apps-count-lbl");
-    if (countLbl) countLbl.textContent = `${shown.length} / ${filtered.length} tampil`;
+    if (countLbl) countLbl.textContent = `${shown.length} / ${filtered.length} ${_t(lang, "shownSuffix")}`;
 
-    const fp = `${JSON.stringify(shown)}|${this._appFilter}|${q}|${this._expandedAppId}|${[...this._optimistic.entries()].map(([k, v]) => `${k}:${v.target}`).join(",")}`;
+    const fp = `${lang}|${JSON.stringify(shown)}|${this._appFilter}|${q}|${this._expandedAppId}|${[...this._optimistic.entries()].map(([k, v]) => `${k}:${v.target}`).join(",")}`;
     this._setSectionHtml("sec-apps", "appsList", fp, () => {
       if (!shown.length) {
-        return `<div class="empty-msg">Tidak ada aplikasi yang cocok dengan filter.</div>`;
+        return `<div class="empty-msg">${_esc(_t(lang, "noMatchingApps"))}</div>`;
       }
       return shown.map((app) => {
         const sw = (data.appSwitches || {})[app.id];
@@ -2552,7 +2896,7 @@ class ZimaOSCard extends HTMLElement {
                     ${app.update_available ? `<span class="badge warn">Update</span>` : ""}
                   </div>
                   <div class="app-sub">
-                    <span class="badge ${running ? "ok" : ""}">${running ? "Berjalan" : "Berhenti"}</span>
+                    <span class="badge ${running ? "ok" : ""}">${_esc(_t(lang, running ? "appRunning" : "appStopped"))}</span>
                     ${app.port ? `<span>Port ${_esc(app.port)}</span>` : ""}
                     ${app.cpu_pct !== null && app.cpu_pct !== undefined && running ? `<span>CPU ${app.cpu_pct}%</span>` : ""}
                     ${app.mem_mb ? `<span>RAM ${Math.round(app.mem_mb)} MB</span>` : ""}
@@ -2560,8 +2904,8 @@ class ZimaOSCard extends HTMLElement {
                 </div>
               </div>
               <div class="app-actions">
-                ${app.update_available ? `<button class="mini-btn icon-only update" data-action="update-app" data-app-id="${_esc(app.id)}" title="Update Image" aria-label="Update">${_uiIconSvg("update")}</button>` : ""}
-                ${webUrl && running ? `<a class="mini-btn icon-only tonal" href="${_esc(webUrl)}" target="_blank" rel="noopener noreferrer" title="Buka Web UI" aria-label="Buka Web UI">${_uiIconSvg("open")}</a>` : ""}
+                ${app.update_available ? `<button class="mini-btn icon-only update" data-action="update-app" data-app-id="${_esc(app.id)}" title="${_esc(_t(lang, "updateImage"))}" aria-label="Update">${_uiIconSvg("update")}</button>` : ""}
+                ${webUrl && running ? `<a class="mini-btn icon-only tonal" href="${_esc(webUrl)}" target="_blank" rel="noopener noreferrer" title="${_esc(_t(lang, "openWebUi"))}" aria-label="Open Web UI">${_uiIconSvg("open")}</a>` : ""}
                 ${app.controllable !== false ? `
                   <button class="mini-btn icon-only" data-action="restart-app" data-app-id="${_esc(app.id)}" title="Restart App" aria-label="Restart">${_uiIconSvg("restart")}</button>
                   ${_m3SwitchHtml(running, `data-action="toggle-app" data-app-id="${_esc(app.id)}" data-entity="${_esc(swEntity)}" data-running="${running ? "1" : "0"}" aria-label="Toggle ${_esc(app.title || app.id)}"`)}
@@ -2570,11 +2914,11 @@ class ZimaOSCard extends HTMLElement {
             </div>
             ${expanded ? `
               <div class="app-detail">
-                <div>ID: <strong>${_esc(app.id)}</strong> • Tipe: ${_esc(app.app_type || "v2app")} • Status: ${_esc(app.status || "-")}${webUrl ? ` • ${_esc(webUrl)}` : ""}</div>
+                <div>ID: <strong>${_esc(app.id)}</strong> • ${_esc(_t(lang, "type"))}: ${_esc(app.app_type || "v2app")} • Status: ${_esc(app.status || "-")}${webUrl ? ` • ${_esc(webUrl)}` : ""}</div>
                 <div class="app-detail-actions">
-                  ${webUrl ? `<a class="mini-btn tonal" href="${_esc(webUrl)}" target="_blank" rel="noopener noreferrer">Buka Web UI ${_uiIconSvg("open")}</a>` : ""}
+                  ${webUrl ? `<a class="mini-btn tonal" href="${_esc(webUrl)}" target="_blank" rel="noopener noreferrer">${_esc(_t(lang, "openWebUi"))} ${_uiIconSvg("open")}</a>` : ""}
                   ${app.controllable !== false ? `<button class="mini-btn" data-action="restart-app" data-app-id="${_esc(app.id)}">${_uiIconSvg("restart")} Restart</button>` : ""}
-                  ${app.update_available ? `<button class="mini-btn update" data-action="update-app" data-app-id="${_esc(app.id)}">${_uiIconSvg("update")} Update Image</button>` : ""}
+                  ${app.update_available ? `<button class="mini-btn update" data-action="update-app" data-app-id="${_esc(app.id)}">${_uiIconSvg("update")} ${_esc(_t(lang, "updateImage"))}</button>` : ""}
                 </div>
               </div>
             ` : ""}
@@ -2585,6 +2929,7 @@ class ZimaOSCard extends HTMLElement {
   }
 
   _renderStorageTab(data) {
+    const lang = this._lang || "id";
     const stAttrs = (data.storageUsage && data.storageUsage.attributes) || {};
     const volumes = Array.isArray(stAttrs.volumes) ? stAttrs.volumes : [];
     const raids = Array.isArray(stAttrs.raids) ? stAttrs.raids : [];
@@ -2592,7 +2937,7 @@ class ZimaOSCard extends HTMLElement {
     const usbDisks = Array.isArray(stAttrs.usb_disks) ? stAttrs.usb_disks : [];
     const usbAutoOn = data.usbAutoMount ? this._isSwitchOn(data.usbAutoMount) : null;
 
-    const fp = `${JSON.stringify(volumes)}|${JSON.stringify(raids)}|${JSON.stringify(disks)}|${JSON.stringify(usbDisks)}|${usbAutoOn}`;
+    const fp = `${lang}|${JSON.stringify(volumes)}|${JSON.stringify(raids)}|${JSON.stringify(disks)}|${JSON.stringify(usbDisks)}|${usbAutoOn}`;
     this._setSectionHtml("sec-storage", "storageTab", fp, () => {
       const volHtml = volumes.length
         ? `<div class="m3-seg-list">${volumes.map((v) => {
@@ -2608,11 +2953,11 @@ class ZimaOSCard extends HTMLElement {
               </div>
             `;
           }).join("")}</div>`
-        : `<div class="empty-msg">Belum ada volume terpasang.</div>`;
+        : `<div class="empty-msg">${_esc(_t(lang, "noVolumes"))}</div>`;
 
       const raidHtml = raids.length ? `
         <div class="group-section">
-          <div class="section-title"><span>RAID Arrays</span><span class="section-meta">${raids.length} Array</span></div>
+          <div class="section-title"><span>${_esc(_t(lang, "raidArrays"))}</span><span class="section-meta">${raids.length} ${_esc(_t(lang, "arrayUnit"))}</span></div>
           <div class="m3-seg-list">
             ${raids.map((r) => `
               <div class="m3-seg-item kv-seg">
@@ -2621,7 +2966,7 @@ class ZimaOSCard extends HTMLElement {
                   <div>
                     <strong>${_esc(r.device || r.name)}</strong> (${_esc(r.level)})
                     <div class="kv-sub">
-                      ${r.active_devices}/${r.raid_devices} aktif • ${_esc(_fmtGb(r.size_gb))}
+                      ${r.active_devices}/${r.raid_devices} ${_esc(_t(lang, "active"))} • ${_esc(_fmtGb(r.size_gb))}
                       ${r.sync_progress !== null && r.sync_progress !== undefined ? ` • Sync ${r.sync_progress}%` : ""}
                     </div>
                   </div>
@@ -2635,7 +2980,7 @@ class ZimaOSCard extends HTMLElement {
 
       const diskHtml = `
         <div class="group-section">
-          <div class="section-title"><span>Disk Fisik & S.M.A.R.T.</span><span class="section-meta">${disks.length} Drive</span></div>
+          <div class="section-title"><span>${_esc(_t(lang, "disksTitle"))}</span><span class="section-meta">${disks.length} ${_esc(_t(lang, "driveUnit"))}</span></div>
           ${disks.length ? `<div class="m3-seg-list">${disks.map((d) => `
             <div class="m3-seg-item kv-seg">
               <div class="kv-seg-left">
@@ -2646,27 +2991,27 @@ class ZimaOSCard extends HTMLElement {
                 )}
                 <div>
                   <strong>${_esc(d.model || d.name)}</strong>
-                  <div class="kv-sub">${_esc(d.path)} • ${_esc(d.disk_interface || d.disk_type)} • ${_esc(_fmtGb(d.size_gb))}${d.power_on_hours ? ` • ${d.power_on_hours} jam` : ""}${d.percentage_used !== null && d.percentage_used !== undefined && ["NVME", "SSD"].includes(String(d.disk_type || "").toUpperCase()) ? ` • Wear ${d.percentage_used}%` : ""}</div>
+                  <div class="kv-sub">${_esc(d.path)} • ${_esc(d.disk_interface || d.disk_type)} • ${_esc(_fmtGb(d.size_gb))}${d.power_on_hours ? ` • ${d.power_on_hours} ${_esc(_t(lang, "hours"))}` : ""}${d.percentage_used !== null && d.percentage_used !== undefined && ["NVME", "SSD"].includes(String(d.disk_type || "").toUpperCase()) ? ` • ${_esc(_t(lang, "wear"))} ${d.percentage_used}%` : ""}</div>
                 </div>
               </div>
               <div style="display:flex;align-items:center;gap:6px;flex-shrink:0">
                 ${d.temperature ? `<span class="badge ${d.temperature >= 55 ? "warn" : ""}">${d.temperature}°C</span>` : ""}
-                <span class="badge ${d.healthy !== false ? "ok" : "bad"}">${d.healthy !== false ? "Healthy" : "Unhealthy"}</span>
+                <span class="badge ${d.healthy !== false ? "ok" : "bad"}">${_esc(_t(lang, d.healthy !== false ? "healthy" : "unhealthy"))}</span>
               </div>
             </div>
-          `).join("")}</div>` : `<div class="empty-msg">Data disk fisik tidak tersedia.</div>`}
+          `).join("")}</div>` : `<div class="empty-msg">${_esc(_t(lang, "noDisks"))}</div>`}
         </div>
       `;
 
       const usbHtml = (usbAutoOn !== null || usbDisks.length > 0) ? `
         <div class="group-section">
-          <div class="section-title"><span>Penyimpanan USB</span><span class="section-meta">${usbDisks.length} Terhubung</span></div>
+          <div class="section-title"><span>${_esc(_t(lang, "usbTitle"))}</span><span class="section-meta">${usbDisks.length} ${_esc(_t(lang, "connected"))}</span></div>
           <div class="m3-seg-list">
             ${usbAutoOn !== null ? `
               <div class="m3-seg-item kv-seg">
                 <div class="kv-seg-left">
                   ${_shapeIconBadgeHtml("squircle_40", _uiIconSvg("usb"), "primary")}
-                  <span><strong>USB Auto-Mount Otomatis</strong></span>
+                  <span><strong>${_esc(_t(lang, "usbAutoMount"))}</strong></span>
                 </div>
                 ${_m3SwitchHtml(usbAutoOn, `data-action="toggle-switch" data-entity="${_esc(data.usbAutoMount.entity_id)}"`)}
               </div>
@@ -2683,7 +3028,7 @@ class ZimaOSCard extends HTMLElement {
 
       return `
         <div class="group-section">
-          <div class="section-title"><span>Storage Pool & Volume</span><span class="section-meta">${volumes.length} Volume</span></div>
+          <div class="section-title"><span>${_esc(_t(lang, "storagePools"))}</span><span class="section-meta">${volumes.length} ${_esc(_t(lang, "volumeUnit"))}</span></div>
           ${volHtml}
         </div>
         ${raidHtml}
@@ -2694,21 +3039,23 @@ class ZimaOSCard extends HTMLElement {
   }
 
   _renderSystemTab(data) {
+    const lang = this._lang || "id";
     const infoAttrs = (data.systemInfo && data.systemInfo.attributes) || {};
     const baseUrl = _safeUrl(infoAttrs.base_url);
     const gpu = infoAttrs.gpu;
     const ups = infoAttrs.ups;
     const vms = Array.isArray(infoAttrs.vms) ? infoAttrs.vms : [];
     const services = Array.isArray(infoAttrs.services) ? infoAttrs.services : [];
+    const hasWake = Boolean(data.wakeButton);
 
     const hostRows = [
       ["Hostname", infoAttrs.hostname || "-"],
-      ["Model Hardware", infoAttrs.model || "-"],
-      ["Arsitektur", infoAttrs.arch || "-"],
-      ["Versi ZimaOS", `${infoAttrs.os_version || "-"}${infoAttrs.os_codename ? ` (${infoAttrs.os_codename})` : ""}`],
+      [_t(lang, "hwModel"), infoAttrs.model || "-"],
+      [_t(lang, "arch"), infoAttrs.arch || "-"],
+      [_t(lang, "zimaVer"), `${infoAttrs.os_version || "-"}${infoAttrs.os_codename ? ` (${infoAttrs.os_codename})` : ""}`],
     ];
     if (infoAttrs.cpu_model) {
-      hostRows.push(["Prosesor", `${infoAttrs.cpu_model}${infoAttrs.cpu_frequency_ghz ? ` (${infoAttrs.cpu_frequency_ghz} GHz)` : ""}`]);
+      hostRows.push([_t(lang, "processor"), `${infoAttrs.cpu_model}${infoAttrs.cpu_frequency_ghz ? ` (${infoAttrs.cpu_frequency_ghz} GHz)` : ""}`]);
     }
     if (infoAttrs.memory_type || infoAttrs.memory_frequency) {
       const memParts = [
@@ -2716,38 +3063,38 @@ class ZimaOSCard extends HTMLElement {
         infoAttrs.memory_frequency,
         infoAttrs.memory_slots_used ? `${infoAttrs.memory_slots_used} Slot` : "",
       ].filter(Boolean);
-      hostRows.push(["Memori RAM", memParts.join(" • ")]);
+      hostRows.push([_t(lang, "ramLabel"), memParts.join(" • ")]);
     }
     if (Array.isArray(infoAttrs.gpu_models) && infoAttrs.gpu_models.length) {
-      hostRows.push(["Grafis (GPU)", infoAttrs.gpu_models.join(", ")]);
+      hostRows.push([_t(lang, "gpuLabel"), infoAttrs.gpu_models.join(", ")]);
     }
-    if (infoAttrs.kernel_version) hostRows.push(["Kernel Linux", infoAttrs.kernel_version]);
+    if (infoAttrs.kernel_version) hostRows.push([_t(lang, "kernel"), infoAttrs.kernel_version]);
     if (infoAttrs.smb_shares_count !== undefined) {
-      hostRows.push(["Samba Shares / Koneksi", `${infoAttrs.smb_shares_count} Share / ${infoAttrs.smb_connections_count || 0} Aktif`]);
+      hostRows.push([_t(lang, "smbRow"), `${infoAttrs.smb_shares_count} ${_t(lang, "smbShare")} / ${infoAttrs.smb_connections_count || 0} ${_t(lang, "active")}`]);
     }
 
     const powerAlert = this._rebootPending
       ? {
           action: "reboot",
-          title: "Konfirmasi Reboot NAS?",
-          desc: "ZimaOS akan di-restart ulang. Layanan Docker dan share SMB akan berhenti sementara.",
-          confirmLabel: "Ya, Reboot Sekarang",
+          title: _t(lang, "confirmRebootTitle"),
+          desc: _t(lang, "confirmRebootDesc"),
+          confirmLabel: _t(lang, "confirmRebootBtn"),
         }
       : (this._shutdownPending
           ? {
               action: "shutdown",
-              title: "Konfirmasi Matikan NAS?",
-              desc: "NAS ZimaOS akan dimatikan sepenuhnya. Anda harus menyalakan hardware secara fisik atau Wake-on-LAN.",
-              confirmLabel: "Ya, Matikan Sekarang",
+              title: _t(lang, "confirmShutdownTitle"),
+              desc: _t(lang, "confirmShutdownDesc"),
+              confirmLabel: _t(lang, "confirmShutdownBtn"),
             }
           : null);
 
-    const fp = `${JSON.stringify(infoAttrs)}|${this._spinning}|${this._rebootPending}|${this._shutdownPending}`;
+    const fp = `${lang}|${JSON.stringify(infoAttrs)}|${hasWake}|${this._spinning}|${this._rebootPending}|${this._shutdownPending}`;
     this._setSectionHtml("sec-system", "systemTab", fp, () => `
       <div class="group-section">
         <div class="section-title">
-          <span>Informasi Host ZimaOS</span>
-          ${baseUrl ? `<a class="mini-btn tonal" href="${_esc(baseUrl)}" target="_blank" rel="noopener noreferrer">Buka ZimaOS UI ${_uiIconSvg("open")}</a>` : ""}
+          <span>${_esc(_t(lang, "hostInfo"))}</span>
+          ${baseUrl ? `<a class="mini-btn tonal" href="${_esc(baseUrl)}" target="_blank" rel="noopener noreferrer">${_esc(_t(lang, "openZimaUi"))} ${_uiIconSvg("open")}</a>` : ""}
         </div>
         <div class="m3-seg-list">
           ${hostRows.map(([k, v]) => `
@@ -2761,28 +3108,28 @@ class ZimaOSCard extends HTMLElement {
 
       ${gpu ? `
         <div class="group-section">
-          <div class="section-title"><span>GPU Telemetry</span><span class="section-meta">${_esc(gpu.name || "GPU")}</span></div>
+          <div class="section-title"><span>${_esc(_t(lang, "gpuTelemetry"))}</span><span class="section-meta">${_esc(gpu.name || "GPU")}</span></div>
           <div class="m3-seg-list">
-            <div class="m3-seg-item kv-seg"><span>Utilisasi GPU</span><strong>${gpu.usage_pct ?? "--"}%</strong></div>
-            ${gpu.temperature ? `<div class="m3-seg-item kv-seg"><span>Suhu GPU</span><strong>${gpu.temperature}°C</strong></div>` : ""}
+            <div class="m3-seg-item kv-seg"><span>${_esc(_t(lang, "gpuUsage"))}</span><strong>${gpu.usage_pct ?? "--"}%</strong></div>
+            ${gpu.temperature ? `<div class="m3-seg-item kv-seg"><span>${_esc(_t(lang, "gpuTemp"))}</span><strong>${gpu.temperature}°C</strong></div>` : ""}
           </div>
         </div>
       ` : ""}
 
       ${ups ? `
         <div class="group-section">
-          <div class="section-title"><span>UPS Power Protection</span><span class="badge ${ups.online ? "ok" : "bad"}">${ups.online ? "AC Normal" : "Baterai"}</span></div>
+          <div class="section-title"><span>${_esc(_t(lang, "upsTitle"))}</span><span class="badge ${ups.online ? "ok" : "bad"}">${_esc(_t(lang, ups.online ? "acNormal" : "batteryMode"))}</span></div>
           <div class="m3-seg-list">
-            <div class="m3-seg-item kv-seg"><span>Unit UPS</span><strong>${_esc(ups.name || "UPS")}</strong></div>
-            ${ups.battery_pct !== null && ups.battery_pct !== undefined ? `<div class="m3-seg-item kv-seg"><span>Baterai</span><strong>${ups.battery_pct}%</strong></div>` : ""}
-            ${ups.load_pct !== null && ups.load_pct !== undefined ? `<div class="m3-seg-item kv-seg"><span>Beban Daya</span><strong>${ups.load_pct}%</strong></div>` : ""}
+            <div class="m3-seg-item kv-seg"><span>${_esc(_t(lang, "upsUnit"))}</span><strong>${_esc(ups.name || "UPS")}</strong></div>
+            ${ups.battery_pct !== null && ups.battery_pct !== undefined ? `<div class="m3-seg-item kv-seg"><span>${_esc(_t(lang, "battery"))}</span><strong>${ups.battery_pct}%</strong></div>` : ""}
+            ${ups.load_pct !== null && ups.load_pct !== undefined ? `<div class="m3-seg-item kv-seg"><span>${_esc(_t(lang, "powerLoad"))}</span><strong>${ups.load_pct}%</strong></div>` : ""}
           </div>
         </div>
       ` : ""}
 
       ${vms.length ? `
         <div class="group-section">
-          <div class="section-title"><span>Virtual Machines (ZVM)</span><span class="section-meta">${vms.length} VM</span></div>
+          <div class="section-title"><span>${_esc(_t(lang, "vmTitle"))}</span><span class="section-meta">${vms.length} VM</span></div>
           <div class="m3-seg-list">
             ${vms.map((vm) => `
               <div class="m3-seg-item kv-seg">
@@ -2802,7 +3149,7 @@ class ZimaOSCard extends HTMLElement {
 
       ${services.length ? `
         <div class="group-section">
-          <div class="section-title"><span>Layanan ZimaOS</span></div>
+          <div class="section-title"><span>${_esc(_t(lang, "servicesTitle"))}</span></div>
           <div class="action-box">
             <div style="display:flex;gap:6px;flex-wrap:wrap">
               ${services.slice(0, 12).map((s) => {
@@ -2817,21 +3164,22 @@ class ZimaOSCard extends HTMLElement {
       ` : ""}
 
       <div class="group-section">
-        <div class="section-title"><span>Kontrol Daya & Diagnostik</span></div>
+        <div class="section-title"><span>${_esc(_t(lang, "powerDiagTitle"))}</span></div>
         <div class="action-box">
           <div class="action-groups">
             <div class="pill-group">
               <button class="pill-btn ${this._spinning ? "spinning" : ""}" data-action="refresh">
-                <span class="spin-ico">${_uiIconSvg("refresh")}</span> Segarkan Data
+                <span class="spin-ico">${_uiIconSvg("refresh")}</span> ${_esc(_t(lang, "btnRefresh"))}
               </button>
-              <button class="pill-btn tonal-alt" data-action="deep-probe">${_uiIconSvg("probe")} Deep API Probe</button>
+              <button class="pill-btn tonal-alt" data-action="deep-probe">${_uiIconSvg("probe")} ${_esc(_t(lang, "btnProbe"))}</button>
+              ${hasWake ? `<button class="pill-btn tonal-alt" data-action="wake">${_uiIconSvg("bolt")} ${_esc(_t(lang, "btnWake"))}</button>` : ""}
             </div>
             <div class="pill-group">
               <button class="pill-btn danger-tonal ${this._rebootPending ? "danger-confirm" : ""}" data-action="reboot">
-                ${_uiIconSvg("restart")} Reboot NAS
+                ${_uiIconSvg("restart")} ${_esc(_t(lang, "btnReboot"))}
               </button>
               <button class="pill-btn danger-tonal ${this._shutdownPending ? "danger-confirm" : ""}" data-action="shutdown">
-                ${_uiIconSvg("power")} Matikan NAS
+                ${_uiIconSvg("power")} ${_esc(_t(lang, "btnShutdown"))}
               </button>
             </div>
           </div>
@@ -2843,7 +3191,7 @@ class ZimaOSCard extends HTMLElement {
               </div>
               <div class="m3-dialog-desc">${_esc(powerAlert.desc)}</div>
               <div class="m3-dialog-actions">
-                <button class="dlg-btn cancel" data-action="cancel-power">${_uiIconSvg("close")} Batal</button>
+                <button class="dlg-btn cancel" data-action="cancel-power">${_uiIconSvg("close")} ${_esc(_t(lang, "cancel"))}</button>
                 <button class="dlg-btn confirm" data-action="${powerAlert.action}">${_esc(powerAlert.confirmLabel)}</button>
               </div>
             </div>
@@ -2859,11 +3207,26 @@ class ZimaOSCard extends HTMLElement {
     }
   }
 
+  _openMoreInfo(entityId) {
+    if (!entityId) return;
+    this.dispatchEvent(new CustomEvent("hass-more-info", {
+      detail: { entityId },
+      bubbles: true,
+      composed: true,
+    }));
+  }
+
   _handleClick(ev) {
     const target = ev.target && ev.target.closest ? ev.target.closest("[data-action]") : null;
     if (!target) return;
     const action = target.dataset.action;
     const data = this._discovered || PREVIEW_STATES;
+    const lang = this._lang || "id";
+
+    if (action === "more-info" && target.dataset.entity) {
+      this._openMoreInfo(target.dataset.entity);
+      return;
+    }
 
     if (action === "tab" && target.dataset.tab) {
       this._activeTab = target.dataset.tab;
@@ -2928,7 +3291,18 @@ class ZimaOSCard extends HTMLElement {
       if (data.refreshButton) {
         this._callService("button", "press", { entity_id: data.refreshButton.entity_id });
       }
-      this._showToast("Menyegarkan data ZimaOS...");
+      this._showToast(_t(lang, "toastRefresh"));
+      return;
+    }
+
+    if (action === "wake") {
+      if (data.wakeButton) {
+        this._callService("button", "press", { entity_id: data.wakeButton.entity_id });
+      } else {
+        const eid = this._entryId();
+        this._callService(DOMAIN, "wake", eid && eid !== "preview" ? { entry_id: eid } : {});
+      }
+      this._showToast(_t(lang, "toastWake"));
       return;
     }
 
@@ -2957,7 +3331,7 @@ class ZimaOSCard extends HTMLElement {
         const eid = this._entryId();
         this._callService(DOMAIN, "reboot", eid && eid !== "preview" ? { entry_id: eid } : {});
       }
-      this._showToast("Perintah reboot dikirim ke ZimaOS");
+      this._showToast(_t(lang, "toastReboot"));
       return;
     }
 
@@ -2986,7 +3360,7 @@ class ZimaOSCard extends HTMLElement {
         const eid = this._entryId();
         this._callService(DOMAIN, "shutdown", eid && eid !== "preview" ? { entry_id: eid } : {});
       }
-      this._showToast("Perintah shutdown dikirim ke ZimaOS");
+      this._showToast(_t(lang, "toastShutdown"));
       return;
     }
 
@@ -3015,7 +3389,7 @@ class ZimaOSCard extends HTMLElement {
         if (eid && eid !== "preview") payload.entry_id = eid;
         this._callService(DOMAIN, wasRunning ? "stop_app" : "start_app", payload);
       }
-      this._showToast(`${wasRunning ? "Menghentikan" : "Menyalakan"} ${appId}...`);
+      this._showToast(`${_t(lang, wasRunning ? "toastStopping" : "toastStarting")} ${appId}...`);
       return;
     }
 
@@ -3024,7 +3398,7 @@ class ZimaOSCard extends HTMLElement {
       const eid = this._entryId();
       if (eid && eid !== "preview") payload.entry_id = eid;
       this._callService(DOMAIN, "restart_app", payload);
-      this._showToast(`Me-restart ${target.dataset.appId}...`);
+      this._showToast(`${_t(lang, "toastRestarting")} ${target.dataset.appId}...`);
       return;
     }
 
@@ -3033,7 +3407,7 @@ class ZimaOSCard extends HTMLElement {
       const eid = this._entryId();
       if (eid && eid !== "preview") payload.entry_id = eid;
       this._callService(DOMAIN, "update_app", payload);
-      this._showToast(`Memperbarui image ${target.dataset.appId}...`);
+      this._showToast(`${_t(lang, "toastUpdating")} ${target.dataset.appId}...`);
       return;
     }
 
@@ -3041,7 +3415,7 @@ class ZimaOSCard extends HTMLElement {
       const eid = this._entryId();
       const payload = eid && eid !== "preview" ? { entry_id: eid } : {};
       this._callService(DOMAIN, "deep_probe", payload);
-      this._showToast("Deep API Probe dikirim — cek menu Notifications HA");
+      this._showToast(_t(lang, "toastProbe"));
     }
   }
 }
@@ -3078,6 +3452,7 @@ class ZimaOSCardEditor extends HTMLElement {
     this._hass = null;
     this._built = false;
     this._devicesFp = null;
+    this._edLang = null;
     this._titleTimer = null;
   }
 
@@ -3219,37 +3594,37 @@ class ZimaOSCardEditor extends HTMLElement {
       </style>
       <div class="ed">
         <div class="ed-field">
-          <label for="ed-title">Judul Card (Opsional)</label>
+          <label id="ed-lbl-title" for="ed-title">Judul Card (Opsional)</label>
           <input id="ed-title" type="text" placeholder="Otomatis dari perangkat ZimaOS" />
         </div>
         <div class="ed-field">
-          <label for="ed-dev">Perangkat NAS ZimaOS</label>
+          <label id="ed-lbl-dev" for="ed-dev">Perangkat NAS ZimaOS</label>
           <select id="ed-dev">
-            <option value="">Otomatis (ZimaOS Pertama)</option>
+            <option id="ed-opt-dev-auto" value="">Otomatis (ZimaOS Pertama)</option>
           </select>
         </div>
         <div class="grid-2">
           <div class="ed-field">
-            <label for="ed-layout">Mode Tampilan</label>
+            <label id="ed-lbl-layout" for="ed-layout">Mode Tampilan</label>
             <select id="ed-layout">
               <option value="tabbed">Tabbed</option>
               <option value="stacked">Stacked</option>
             </select>
           </div>
           <div class="ed-field">
-            <label for="ed-tab">Tab Awal</label>
+            <label id="ed-lbl-tab" for="ed-tab">Tab Awal</label>
             <select id="ed-tab">
-              <option value="overview">Ringkasan</option>
-              <option value="apps">Aplikasi</option>
+              <option id="ed-opt-tab-overview" value="overview">Ringkasan</option>
+              <option id="ed-opt-tab-apps" value="apps">Aplikasi</option>
               <option value="storage">Storage</option>
-              <option value="system">Sistem</option>
+              <option id="ed-opt-tab-system" value="system">Sistem</option>
             </select>
           </div>
         </div>
         <div class="grid-2">
           <div class="ed-field">
             <label for="ed-color-theme" class="ed-lbl-row">
-              <span>Tema Warna</span>
+              <span id="ed-lbl-color-theme">Tema Warna</span>
               <span class="ed-swatch-dot" id="ed-swatch-dot"></span>
             </label>
             <select id="ed-color-theme">
@@ -3257,37 +3632,47 @@ class ZimaOSCardEditor extends HTMLElement {
             </select>
           </div>
           <div class="ed-field">
-            <label for="ed-theme-mode">Mode Tema</label>
+            <label id="ed-lbl-theme-mode" for="ed-theme-mode">Mode Tema</label>
             <select id="ed-theme-mode">
-              <option value="auto">Otomatis</option>
-              <option value="dark">Gelap</option>
-              <option value="light">Terang</option>
+              <option id="ed-opt-mode-auto" value="auto">Otomatis</option>
+              <option id="ed-opt-mode-dark" value="dark">Gelap</option>
+              <option id="ed-opt-mode-light" value="light">Terang</option>
             </select>
           </div>
         </div>
         <div class="grid-2">
           <div class="ed-field">
-            <label for="ed-net-style">Gaya Jaringan</label>
+            <label id="ed-lbl-net-style" for="ed-net-style">Gaya Jaringan</label>
             <select id="ed-net-style">
-              ${Object.entries(NETWORK_STYLES).map(([k, lbl]) => `<option value="${_esc(k)}">${_esc(lbl)}</option>`).join("")}
+              ${Object.entries(NETWORK_STYLES).map(([k, lbl]) => `<option id="ed-opt-style-${_esc(k)}" value="${_esc(k)}">${_esc(lbl)}</option>`).join("")}
             </select>
           </div>
           <div class="ed-field">
-            <label for="ed-net-speed">Animasi Trafik</label>
+            <label id="ed-lbl-net-speed" for="ed-net-speed">Animasi Trafik</label>
             <select id="ed-net-speed">
-              ${Object.entries(NETWORK_SPEED_MODES).map(([k, lbl]) => `<option value="${_esc(k)}">${_esc(lbl)}</option>`).join("")}
+              ${Object.entries(NETWORK_SPEED_MODES).map(([k, lbl]) => `<option id="ed-opt-speed-${_esc(k)}" value="${_esc(k)}">${_esc(lbl)}</option>`).join("")}
             </select>
           </div>
         </div>
-        <div class="ed-field">
-          <label for="ed-max">Maksimal Aplikasi Ditampilkan</label>
-          <input id="ed-max" type="number" min="1" max="60" />
+        <div class="grid-2">
+          <div class="ed-field">
+            <label id="ed-lbl-lang" for="ed-lang">Bahasa</label>
+            <select id="ed-lang">
+              <option id="ed-opt-lang-auto" value="auto">Otomatis (HA)</option>
+              <option value="id">Indonesia</option>
+              <option value="en">English</option>
+            </select>
+          </div>
+          <div class="ed-field">
+            <label id="ed-lbl-max" for="ed-max">Maksimal Aplikasi</label>
+            <input id="ed-max" type="number" min="1" max="60" />
+          </div>
         </div>
-        <div class="ed-sec-lbl">Opsi Tampilan & Animasi M3</div>
+        <div class="ed-sec-lbl" id="ed-sec-opts">Opsi Tampilan & Animasi M3</div>
         <div class="checks">
           ${toggleDefs.map(([k, lbl]) => `
             <label class="chk" id="chk-row-${k}">
-              <span>${lbl}</span>
+              <span id="chk-lbl-${k}">${lbl}</span>
               <input id="chk-inp-${k}" type="checkbox" data-key="${k}" />
               <span class="ed-sw-track">
                 <span class="ed-sw-thumb" id="chk-thumb-${k}"></span>
@@ -3343,6 +3728,10 @@ class ZimaOSCardEditor extends HTMLElement {
       this._emit({ ...this._config, network_speed_mode: e.target.value });
       this._sync();
     });
+    root.getElementById("ed-lang").addEventListener("change", (e) => {
+      this._emit({ ...this._config, language: e.target.value });
+      this._sync();
+    });
     root.getElementById("ed-max").addEventListener("change", (e) => {
       this._emit({ ...this._config, max_apps: Math.max(1, Number(e.target.value || 12)) });
     });
@@ -3360,25 +3749,72 @@ class ZimaOSCardEditor extends HTMLElement {
     if (!root || !this._built) return;
     const c = this._config || DEFAULT_CONFIG;
     const active = root.activeElement || null;
+    const lang = _resolveLang(c, this._hass);
+
+    if (this._edLang !== lang) {
+      this._edLang = lang;
+      this._devicesFp = null;
+      const lblMap = {
+        "ed-lbl-title": _t(lang, "edTitle"),
+        "ed-lbl-dev": _t(lang, "edDev"),
+        "ed-lbl-layout": _t(lang, "edLayout"),
+        "ed-lbl-tab": _t(lang, "edTab"),
+        "ed-lbl-color-theme": _t(lang, "edColorTheme"),
+        "ed-lbl-theme-mode": _t(lang, "edThemeMode"),
+        "ed-lbl-net-style": _t(lang, "edNetStyle"),
+        "ed-lbl-net-speed": _t(lang, "edNetSpeed"),
+        "ed-lbl-lang": _t(lang, "edLang"),
+        "ed-lbl-max": _t(lang, "edMaxApps"),
+        "ed-sec-opts": _t(lang, "edOptionsHdr"),
+        "ed-opt-tab-overview": _t(lang, "tabOverview"),
+        "ed-opt-tab-apps": _t(lang, "tabApps"),
+        "ed-opt-tab-system": _t(lang, "tabSystem"),
+        "ed-opt-mode-auto": _t(lang, "optAuto"),
+        "ed-opt-mode-dark": _t(lang, "optDark"),
+        "ed-opt-mode-light": _t(lang, "optLight"),
+        "ed-opt-style-none": _t(lang, "optHide"),
+        "ed-opt-speed-constant": _t(lang, "optConstant"),
+        "ed-opt-speed-off": _t(lang, "optStatic"),
+        "ed-opt-lang-auto": _t(lang, "optAutoHa"),
+        "chk-lbl-animations": _t(lang, "tAnimations"),
+        "chk-lbl-show_resources": _t(lang, "tResources"),
+        "chk-lbl-show_network": _t(lang, "tNetwork"),
+        "chk-lbl-show_storage": _t(lang, "tStorage"),
+        "chk-lbl-show_apps": _t(lang, "tApps"),
+        "chk-lbl-compact": _t(lang, "tCompact"),
+      };
+      for (const [id, txt] of Object.entries(lblMap)) {
+        const node = root.getElementById(id);
+        if (node && node.textContent !== txt) node.textContent = txt;
+      }
+    }
 
     const titleEl = root.getElementById("ed-title");
     if (titleEl && active !== titleEl) {
       const nextTitle = c.title || "";
       if (titleEl.value !== nextTitle) titleEl.value = nextTitle;
+      const nextPh = _t(lang, "edTitlePh");
+      if (titleEl.placeholder !== nextPh) titleEl.placeholder = nextPh;
     }
 
     const devEl = root.getElementById("ed-dev");
     if (devEl) {
       const devs = this._devices();
-      const devsFp = JSON.stringify(devs);
+      const devsFp = `${lang}|${JSON.stringify(devs)}`;
       if (devsFp !== this._devicesFp && active !== devEl) {
         this._devicesFp = devsFp;
-        devEl.innerHTML = `<option value="">Otomatis (ZimaOS Pertama)</option>${
+        devEl.innerHTML = `<option id="ed-opt-dev-auto" value="">${_esc(_t(lang, "edDevAuto"))}</option>${
           devs.map((d) => `<option value="${_esc(d.id)}" ${c.device_id === d.id ? "selected" : ""}>${_esc(d.name)}</option>`).join("")
         }`;
       }
       const nextDev = c.device_id || "";
       if (active !== devEl && devEl.value !== nextDev) devEl.value = nextDev;
+    }
+
+    const langEl = root.getElementById("ed-lang");
+    if (langEl && active !== langEl) {
+      const nextPrefLang = ["auto", "id", "en"].includes(c.language) ? c.language : "auto";
+      if (langEl.value !== nextPrefLang) langEl.value = nextPrefLang;
     }
 
     const layoutEl = root.getElementById("ed-layout");

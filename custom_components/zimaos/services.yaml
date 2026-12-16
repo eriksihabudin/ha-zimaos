@@ -102,3 +102,28 @@ deep_probe:
       required: false
       selector:
         text:
+
+wake:
+  name: Wake ZimaOS (Wake-on-LAN)
+  description: Send a Wake-on-LAN magic packet to turn on the ZimaOS NAS.
+  fields:
+    entry_id:
+      name: Config entry ID
+      description: Optional ZimaOS integration entry ID.
+      required: false
+      selector:
+        text:
+    mac_address:
+      name: MAC Address
+      description: Optional MAC address override (defaults to configured NAS MAC).
+      required: false
+      example: "AA:BB:CC:DD:EE:FF"
+      selector:
+        text:
+    broadcast_address:
+      name: Broadcast Address
+      description: Optional UDP broadcast IP address (default 255.255.255.255).
+      required: false
+      example: "255.255.255.255"
+      selector:
+        text:

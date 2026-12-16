@@ -7,17 +7,25 @@ from homeassistant.components.diagnostics import async_redact_data
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
-from .const import CONF_PASSWORD, CONF_USERNAME
+from .const import CONF_MAC_ADDRESS, CONF_PASSWORD, CONF_USERNAME
 
 TO_REDACT = {
     CONF_PASSWORD,
     CONF_USERNAME,
+    CONF_MAC_ADDRESS,
     "password",
     "token",
     "access_token",
     "refresh_token",
+    "secret",
+    "authorization",
+    "cookie",
     "serial",
     "serial_number",
+    "device_code",
+    "uuid",
+    "machine_id",
+    "hash",
     "mac",
 }
 

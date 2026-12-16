@@ -9,7 +9,8 @@
           "port": "Port",
           "username": "Username",
           "password": "Password",
-          "verify_ssl": "Verifikasi Sertifikat SSL"
+          "verify_ssl": "Verifikasi Sertifikat SSL",
+          "mac_address": "Alamat MAC untuk Wake-on-LAN (opsional)"
         }
       },
       "reauth_confirm": {
@@ -28,7 +29,8 @@
           "port": "Port",
           "username": "Username",
           "password": "Password",
-          "verify_ssl": "Verifikasi Sertifikat SSL"
+          "verify_ssl": "Verifikasi Sertifikat SSL",
+          "mac_address": "Alamat MAC untuk Wake-on-LAN (opsional)"
         }
       }
     },
@@ -36,6 +38,7 @@
       "cannot_connect": "Gagal terhubung ke API ZimaOS. Pastikan alamat IP, port, dan jaringan dapat dijangkau.",
       "invalid_auth": "Username atau password salah.",
       "rate_limited": "Batas percobaan login ZimaOS tercapai (maks 5 kali/menit). Tunggu sebentar lalu coba lagi.",
+      "invalid_mac": "Format alamat MAC tidak valid. Gunakan AA:BB:CC:DD:EE:FF.",
       "unknown": "Terjadi kesalahan yang tidak terduga."
     },
     "abort": {
@@ -51,9 +54,14 @@
         "data": {
           "scan_interval": "Interval polling (detik)",
           "enable_app_switches": "Buat entitas switch untuk setiap aplikasi Docker",
-          "enable_disk_sensors": "Buat sensor per-disk, per-volume, dan per-RAID"
+          "enable_disk_sensors": "Buat sensor per-disk, per-volume, dan per-RAID",
+          "mac_address": "Alamat MAC untuk Wake-on-LAN (opsional)",
+          "wol_broadcast": "Alamat broadcast Wake-on-LAN"
         }
       }
+    },
+    "error": {
+      "invalid_mac": "Format alamat MAC tidak valid. Gunakan AA:BB:CC:DD:EE:FF."
     }
   }
 }

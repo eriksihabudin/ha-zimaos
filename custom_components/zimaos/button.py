@@ -18,14 +18,15 @@ async def async_setup_entry(
 ) -> None:
     """Set up ZimaOS action buttons."""
     coordinator: ZimaOSCoordinator = entry.runtime_data
-    async_add_entities(
-        [
-            ZimaOSRefreshButton(coordinator, entry),
-            ZimaOSDeepProbeButton(coordinator, entry),
-            ZimaOSRebootButton(coordinator, entry),
-            ZimaOSShutdownButton(coordinator, entry),
-        ]
-    )
+    entities: list[ButtonEntity] = [
+        ZimaOSRefreshButton(coordinator, entry),
+        ZimaOSDeepProbeButton(coordinator, entry),
+        ZimaOSRebootButton(coordinator, entry),
+        ZimaOSShutdownButton(coordinator, entry),
+    ]
+    if getattr(coordinator, "wol_mac", ""):
+        entities.append(ZimaOSWakeButton(coordinator, entry))
+    async_add_entities(entities)
 
 
 class ZimaOSRefreshButton(ZimaOSDeviceEntity, ButtonEntity):
@@ -88,3 +89,23 @@ class ZimaOSShutdownButton(ZimaOSDeviceEntity, ButtonEntity):
 
     async def async_press(self) -> None:
         await self.coordinator.async_shutdown()
+
+
+class ZimaOSWakeButton(ZimaOSDeviceEntity, ButtonEntity):
+    """Send a Wake-on-LAN magic packet to boot the ZimaOS NAS."""
+
+    _attr_name = "System: Wake (WoL)"
+    _attr_icon = "mdi:power-on"
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_extra_state_attributes = {"entity_role": "wake"}
+
+    def __init__(self, coordinator: ZimaOSCoordinator, entry: ConfigEntry) -> None:
+        super().__init__(coordinator, entry, "wake_button")
+
+    @property
+    def available(self) -> bool:
+        """Remain available while NAS is powered off so WoL can wake it."""
+        return bool(getattr(self.coordinator, "wol_mac", ""))
+
+    async def async_press(self) -> None:
+        await self.coordinator.async_wake()

@@ -32,6 +32,7 @@ from .const import (
     SERVICE_START_APP,
     SERVICE_STOP_APP,
     SERVICE_UPDATE_APP,
+    SERVICE_WAKE,
 )
 from .coordinator import ZimaOSCoordinator, is_corrupted_title, sanitize_hardware_model
 from .frontend import (
@@ -50,6 +51,7 @@ _SERVICE_NAMES = (
     SERVICE_REBOOT,
     SERVICE_SHUTDOWN,
     SERVICE_DEEP_PROBE,
+    SERVICE_WAKE,
 )
 
 
@@ -98,6 +100,13 @@ async def _async_register_services(hass: HomeAssistant) -> None:
         coord = _pick_coordinator(hass, call.data.get("entry_id"))
         await coord.async_deep_probe(hass)
 
+    async def handle_wake(call: ServiceCall) -> None:
+        coord = _pick_coordinator(hass, call.data.get("entry_id"))
+        try:
+            await coord.async_wake(call.data.get("mac_address"), call.data.get("broadcast_address"))
+        except ValueError as err:
+            raise HomeAssistantError(str(err)) from err
+
     app_schema = vol.Schema(
         {
             vol.Optional("entry_id"): cv.string,
@@ -105,6 +114,13 @@ async def _async_register_services(hass: HomeAssistant) -> None:
         }
     )
     entry_schema = vol.Schema({vol.Optional("entry_id"): cv.string})
+    wake_schema = vol.Schema(
+        {
+            vol.Optional("entry_id"): cv.string,
+            vol.Optional("mac_address"): cv.string,
+            vol.Optional("broadcast_address"): cv.string,
+        }
+    )
 
     hass.services.async_register(DOMAIN, SERVICE_START_APP, handle_start_app, schema=app_schema)
     hass.services.async_register(DOMAIN, SERVICE_STOP_APP, handle_stop_app, schema=app_schema)
@@ -113,6 +129,7 @@ async def _async_register_services(hass: HomeAssistant) -> None:
     hass.services.async_register(DOMAIN, SERVICE_REBOOT, handle_reboot, schema=entry_schema)
     hass.services.async_register(DOMAIN, SERVICE_SHUTDOWN, handle_shutdown, schema=entry_schema)
     hass.services.async_register(DOMAIN, SERVICE_DEEP_PROBE, handle_deep_probe, schema=entry_schema)
+    hass.services.async_register(DOMAIN, SERVICE_WAKE, handle_wake, schema=wake_schema)
 
 
 async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:

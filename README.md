@@ -5,12 +5,13 @@
 # ZimaOS untuk Home Assistant
 
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg?style=for-the-badge)](https://github.com/hacs/integration)
-[![Version](https://img.shields.io/badge/Version-2.2.1-2ea44f.svg?style=for-the-badge)](https://github.com/eriksihabudin/ha-zimaos)
+[![Version](https://img.shields.io/badge/Version-2.3.0-2ea44f.svg?style=for-the-badge)](https://github.com/eriksihabudin/ha-zimaos)
+[![CI & HACS Validation](https://github.com/eriksihabudin/ha-zimaos/actions/workflows/ci.yml/badge.svg?style=for-the-badge)](https://github.com/eriksihabudin/ha-zimaos/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=for-the-badge)](LICENSE)
 
 Integrasi **100% lokal** (*local polling*) untuk NAS **ZimaOS** (ZimaCube, ZimaBoard, ZimaBlade, maupun server x86_64/ARM berbasis ZimaOS/CasaOS) ke Home Assistant melalui REST API lokal (`/v1` & `/v2`).
 
-> Dibangun khusus untuk **Home Assistant** & **HACS**: pemantauan CPU, RAM, suhu, storage pool, disk S.M.A.R.T., RAID, traffic jaringan real-time, kontrol aplikasi Docker Compose (Start / Stop / Restart / Update), pemantauan GPU/UPS/VM/SMB (bila tersedia), serta **Custom Dashboard Card interaktif bawaan (`zimaos-card`)**.
+> Dibangun khusus untuk **Home Assistant** & **HACS**: pemantauan CPU, daya RAPL (`W`), RAM, suhu, storage pool, disk S.M.A.R.T., RAID, traffic jaringan real-time, kontrol & entitas `update` native untuk OS dan aplikasi Docker Compose, Wake-on-LAN, pemantauan GPU/UPS/VM/SMB (bila tersedia), serta **Custom Dashboard Card interaktif bawaan (`zimaos-card`)**.
 
 ---
 
@@ -38,17 +39,18 @@ Integrasi **100% lokal** (*local polling*) untuk NAS **ZimaOS** (ZimaCube, ZimaB
 
 ---
 
-## 🧩 Struktur & Kategori Entitas Home Assistant (`v2.2.1`)
+## 🧩 Struktur & Kategori Entitas Home Assistant (`v2.3.0`)
 
-Entitas yang opsional (seperti suhu CPU jika hardware tidak melaporkannya, GPU, UPS, RAID, ZVM Virtual Machine, atau SMB) **hanya dibuat otomatis bila endpoint/hardware tersedia** agar dashboard bersih tanpa entitas `Unknown`.
+Entitas yang opsional (seperti suhu CPU jika hardware tidak melaporkannya, daya CPU RAPL, GPU, UPS, RAID, ZVM Virtual Machine, atau SMB) **hanya dibuat otomatis bila endpoint/hardware tersedia** agar dashboard bersih tanpa entitas `Unknown`. Bila aplikasi Docker atau disk dihapus dari ZimaOS, entitas terkait otomatis berubah menjadi `Unavailable`.
 
-### 🎛️ Controls
+### 🎛️ Controls & Native Updates
 - **Kontrol Aplikasi Docker:** `App: <Nama Aplikasi>` (`switch` Start / Stop untuk setiap aplikasi Compose / container yang terpasang; aplikasi baru terdeteksi otomatis tanpa restart HA).
-- **Power Sistem:** `System: Reboot` & `System: Shutdown` (`button`, kategori Config).
+- **Native Home Assistant Updates (`update`):** `System: Firmware Update` (lengkap dengan *release notes* Markdown ZimaOS di **Settings → Updates**) dan `App Update: <Nama Aplikasi>` dengan tombol **Update** 1-klik.
+- **Power Sistem & Wake-on-LAN:** `System: Reboot`, `System: Shutdown`, dan `System: Wake (WoL)` (`button`, kategori Config; tombol WoL tetap aktif saat NAS mati bila MAC address dikonfigurasi).
 - **USB Storage:** `USB: Auto-Mount` (`switch`, kategori Config, muncul bila didukung host).
 
 ### 📊 Sensors & Binary Sensors
-- **Komputasi:** `CPU: Usage` (`%`), `CPU: Temperature` (`°C`, bila tersedia), `Memory: Usage` (`%`, dengan atribut `used_gb`, `total_gb`, `available_gb`), `GPU: Usage` (`%`, bila tersedia).
+- **Komputasi:** `CPU: Usage` (`%`), `CPU: Temperature` (`°C`, bila tersedia), `CPU: Power` (`W`, dihitung dari counter energi Intel RAPL & siap dipakai Energy Dashboard bila tersedia), `Memory: Usage` (`%`, dengan atribut `used_gb`, `total_gb`, `available_gb`), `GPU: Usage` (`%`, bila tersedia).
 - **Storage & Drive:** `Storage: Usage` (`%`), `Storage: Free Space` (`GB`), `Disk: Max Temperature` (`°C`, bila tersedia), `Volume: <Nama Volume>` (`%`), `Disk: <Nama Disk>` (status kesehatan & suhu), `RAID: <Array>` (`state` & progres sinkronisasi).
 - **Kesehatan & Status:** `System: Online` (`binary_sensor`), `Storage: Problem` (`binary_sensor`), `RAID: Problem` (`binary_sensor`, bila ada RAID), `UPS: Power` & `UPS: Battery` (bila UPS terhubung).
 - **Jaringan:** `Network: Download` (`Mbit/s`) & `Network: Upload` (`Mbit/s`) dihitung dari delta counter interface fisik.
@@ -71,7 +73,7 @@ Entitas yang opsional (seperti suhu CPU jika hardware tidak melaporkannya, GPU, 
 5. Klik **Add** → cari **ZimaOS** → klik **Download**.
 6. **Restart Home Assistant**.
 7. Masuk ke **Settings → Devices & Services → Add Integration** → cari **ZimaOS**.
-8. Masukkan **IP / Hostname NAS** (mis. `192.168.1.100`), **Port** (default `80`), **Username** Web UI ZimaOS, **Password**, dan **Verify SSL** (`false` untuk HTTP/HTTPS self-signed lokal).
+8. Masukkan **IP / Hostname NAS** (mis. `192.168.1.100`), **Port** (default `80`), **Username** Web UI ZimaOS, **Password**, **Verify SSL** (`false` untuk HTTP/HTTPS self-signed lokal), dan *(opsional)* **MAC Address** jika ingin mengaktifkan tombol **Wake-on-LAN**.
 
 > *Opsional (Instalasi Manual)*: Anda juga dapat menyalin folder `custom_components/zimaos` langsung ke `<config>/custom_components/zimaos` pada Home Assistant lalu restart HA.
 
@@ -84,17 +86,19 @@ Integrasi ini otomatis mendaftarkan Lovelace Custom Card interaktif & **Visual E
 ### Cara Memasang Card
 1. Setelah install/update dan restart Home Assistant, lakukan **Hard Refresh (`Ctrl+Shift+R`)** pada browser atau bersihkan cache Companion App.
 2. Buka Dashboard → **Edit Dashboard** → **+ Add Card** → cari **`ZimaOS Command Center Card`**.
-3. *(Khusus mode Dashboard YAML manual strict)*: tambahkan resource `/zimaos/zimaos-card.js?v=2.2.1` dengan tipe `module`.
+3. *(Khusus mode Dashboard YAML manual strict)*: tambahkan resource `/zimaos/zimaos-card.js?v=2.3.0` dengan tipe `module`.
 
-### Fitur Utama Card (`v2.2.1` — Harmonious M3 Tonal & Selectable Network Flow)
+### Fitur Utama Card (`v2.3.0` — Native HA Experience, Tap-to-History & Auto Bahasa ID/EN)
+- **Tap Metrik → Grafik Riwayat HA (`hass-more-info`) & Chip Daya Live:** Klik langsung gauge CPU, Memori, Storage, kartu Download/Upload, chip suhu/daya (`CPU: W`), atau banner **Update Tersedia** untuk membuka dialog riwayat & release notes bawaan Home Assistant.
+- **Dukungan Multi-Bahasa (`Indonesia` & `English` Otomatis):** Mengikuti pengaturan bahasa Home Assistant (`hass.language`) secara otomatis atau dapat dipilih lewat opsi **`language`** di Visual Editor.
 - **Harmoni Tema Home Assistant & 7 Preset Warna:** Memakai hierarki netral *Surface Container* M3 (`surface-container-lowest` hingga `highest`) dengan satu keluarga aksen tonal senada agar menyatu alami di Dark Mode maupun Light Mode Home Assistant — lengkap dengan 7 pilihan **Tema Warna** (`Auto HA`, `ZimaOS Blue`, `Teal Ocean`, `Violet Indigo`, `Warm Amber`, `Rose Coral`, `Monochrome Slate`) serta **Mode Tema** (`Otomatis`, `Gelap`, `Terang`) dan token status semantik (`Success`, `Warning`, `Error`) berkontras tinggi.
 - **6 Gaya Network Flow Bridge & Animasi Real-Time:** Pemilih visual `network_style` (**Fiber-Optic**, **Ethernet**, **Spectrum**, **Rail + Pill**, **Wavy M3**, atau **Sembunyikan**) serta `network_speed_mode` (**Realtime** menyesuaikan kecepatan Download/Upload Mbit/s tanpa stutter lewat `playbackRate`, **Konstan**, atau **Statis**) lengkap dengan grafik sparkline.
 - **Editorial Hero Banner & M3 Navigation Bar:** Kartu hero bertingkat dengan status *eyebrow pill*, emblem NAS *12-lobed scalloped cookie*, banner update *soft-burst*, serta bilah **Material 3 Navigation Bar** dengan indikator pill memantul (*spring physics*).
 - **Asymmetric Compute Bento & Wavy Progress Indicators:** Tata letak bento asimetris menampilkan **Wavy Circular Progress Ring** pada CPU serta **Wavy & Flat Linear Progress** berjeda dengan *stop dot* pada Memori & Storage.
 - **Shape-Shifting Drive Bays:** Visual slot drive NAS dengan *Shape Library* M3 (`clover4`, `squircle`) yang bermorfosis menjadi `cookie12` saat dipilih untuk membuka **Drive Inspector** (kapasitas, tipe interface, suhu, jam nyala & SSD wear).
 - **Segmented Lists, Connected Filters & M3 Switches (`52×32px`):** Kotak pencarian pill `44px`, grup tombol filter ber-centang dinamis, **Segmented Lists** rapi khas M3 Expressive pada tab Aplikasi, Storage, dan Sistem, serta switch `@material/web` bertangani centang elastis.
-- **Inline M3 Power Confirmation Sheet:** Tombol **Segarkan Data** & **Deep API Probe**, serta kontrol **Reboot / Matikan NAS** yang memunculkan lembar konfirmasi M3 bertombol **Batal** / **Konfirmasi** agar aman dari sentuhan tak sengaja.
-- **Filled Material 3 Visual Card Editor:** Editor konfigurasi dengan *filled text fields / selects* (termasuk **Tema Warna**, **Mode Tema**, **Gaya Jaringan**, dan **Animasi Trafik**) serta toggle *segmented switch list* yang menjaga fokus input tetap stabil saat HA mengirim update state.
+- **Inline M3 Power Confirmation Sheet & Wake-on-LAN:** Tombol **Segarkan Data**, **Deep API Probe**, **Nyalakan (WoL)** *(bila MAC diisi)*, serta kontrol **Reboot / Matikan NAS** yang memunculkan lembar konfirmasi M3 bertombol **Batal** / **Konfirmasi** agar aman dari sentuhan tak sengaja.
+- **Filled Material 3 Visual Card Editor:** Editor konfigurasi dengan *filled text fields / selects* (termasuk **Tema Warna**, **Mode Tema**, **Gaya Jaringan**, **Animasi Trafik**, dan **Bahasa**) serta toggle *segmented switch list* yang menjaga fokus input tetap stabil saat HA mengirim update state.
 
 ### Opsi Konfigurasi YAML Card
 ```yaml
@@ -104,6 +108,7 @@ color_theme: auto
 theme_mode: auto
 network_style: fiber
 network_speed_mode: realtime
+language: auto
 layout: tabbed
 default_tab: overview
 animations: true
@@ -123,6 +128,7 @@ max_apps: 12
 | `theme_mode` | `auto` | Mode terang/gelap: `auto` (ikut tema HA), `dark`, atau `light`. |
 | `network_style` | `fiber` | Gaya bridge trafik jaringan: `fiber`, `ethernet`, `spectrum`, `rail`, `wavy`, atau `none` (sembunyikan). |
 | `network_speed_mode` | `realtime` | Kecepatan animasi trafik: `realtime` (sesuai Mbit/s live), `constant`, atau `off` (statis). |
+| `language` | `auto` | Bahasa card: `auto` (mengikuti bahasa HA), `id` (Indonesia), atau `en` (English). |
 | `layout` | `tabbed` | `tabbed` (4 tab rapi) atau `stacked` (semua panel terbuka). |
 | `default_tab` | `overview` | Tab awal: `overview`, `apps`, `storage`, atau `system`. |
 | `animations` | `true` | Aktifkan animasi aliran trafik jaringan, LED bay, dan transisi UI. |
@@ -145,6 +151,7 @@ max_apps: 12
 | `zimaos.update_app` | Menarik image terbaru dan memperbarui aplikasi Compose (`app_id`). |
 | `zimaos.reboot` | Melakukan reboot NAS ZimaOS. |
 | `zimaos.shutdown` | Melakukan shutdown NAS ZimaOS dengan aman. |
+| `zimaos.wake` | Mengirim paket *Wake-on-LAN* untuk menyalakan NAS yang mati. |
 | `zimaos.deep_probe` | Mengecek endpoint ZimaOS v1/v2 read-only (dengan redaksi otomatis) ke Notification HA. |
 
 ---

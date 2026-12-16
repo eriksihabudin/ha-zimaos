@@ -2,9 +2,11 @@
 from __future__ import annotations
 
 from datetime import timedelta
+import asyncio
 import json
 import logging
 import re
+import socket
 import time
 from typing import Any
 
@@ -23,9 +25,12 @@ from .api import (
 )
 from .const import (
     CONF_HOST,
+    CONF_MAC_ADDRESS,
     CONF_SCAN_INTERVAL,
+    CONF_WOL_BROADCAST,
     DEFAULT_MODEL,
     DEFAULT_SCAN_INTERVAL,
+    DEFAULT_WOL_BROADCAST,
     DOMAIN,
     SLOW_POLL_CYCLES,
 )
@@ -55,6 +60,70 @@ def slugify_id(value: str) -> str:
     """Convert an arbitrary identifier into a stable lowercase slug."""
     cleaned = re.sub(r"[^a-zA-Z0-9]+", "_", str(value or "").strip().lower()).strip("_")
     return cleaned or "unknown"
+
+
+def normalize_mac(raw_mac: str) -> str:
+    """Validate and normalize a MAC address to uppercase AA:BB:CC:DD:EE:FF."""
+    text = str(raw_mac or "").strip()
+    if not text:
+        return ""
+    hex_digits = re.sub(r"[:\-.]", "", text)
+    if not re.fullmatch(r"[0-9a-fA-F]{12}", hex_digits):
+        raise ValueError(f"Invalid MAC address: {raw_mac}")
+    upper = hex_digits.upper()
+    return ":".join(upper[i : i + 2] for i in range(0, 12, 2))
+
+
+def send_wol_magic_packet(
+    mac: str,
+    broadcast: str = DEFAULT_WOL_BROADCAST,
+    port: int = 9,
+) -> None:
+    """Send a Wake-on-LAN UDP magic packet without external dependencies."""
+    norm_mac = normalize_mac(mac)
+    if not norm_mac:
+        raise ValueError("Wake-on-LAN MAC address is required")
+    target_ip = str(broadcast or "").strip() or DEFAULT_WOL_BROADCAST
+    payload = bytes.fromhex("FF" * 6 + norm_mac.replace(":", "") * 16)
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+        sock.sendto(payload, (target_ip, port))
+
+
+def compute_cpu_power_watts(
+    raw_power: Any,
+    prev_sample: tuple[float, float] | None,
+    now_ts: float,
+) -> tuple[float | None, tuple[float, float] | None]:
+    """Compute CPU power draw in Watts from Intel RAPL microjoule counter deltas."""
+    if isinstance(raw_power, (int, float)) and not isinstance(raw_power, bool):
+        watts = round(float(raw_power), 1)
+        if 0.0 <= watts <= 1000.0:
+            return watts, None
+        return None, None
+
+    if isinstance(raw_power, dict) and "value" in raw_power:
+        energy_uj = _to_float(raw_power.get("value"), -1.0)
+        if energy_uj < 0:
+            return None, prev_sample
+        ts = _to_float(raw_power.get("timestamp"), now_ts)
+        if ts <= 0:
+            ts = now_ts
+        sample = (ts, energy_uj)
+        if prev_sample is None:
+            return None, sample
+        prev_ts, prev_uj = prev_sample
+        dt = ts - prev_ts
+        if dt < 0.5:
+            dt = now_ts - prev_ts
+        d_uj = energy_uj - prev_uj
+        if dt >= 0.5 and d_uj >= 0:
+            watts = round(d_uj / (dt * 1_000_000.0), 1)
+            if 0.0 <= watts <= 1000.0:
+                return watts, sample
+        return None, sample
+
+    return None, prev_sample
 
 
 def maybe_json(value: Any) -> Any:
@@ -1128,6 +1197,31 @@ class ZimaOSCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._poll_count = 0
         self._slow_cache: dict[str, Any] = {}
         self._prev_net_counters: dict[str, tuple[float, int, int]] = {}
+        self._prev_cpu_power: tuple[float, float] | None = None
+        self._last_cpu_power_watts: float | None = None
+
+    @property
+    def wol_mac(self) -> str:
+        """Return normalized configured MAC address for Wake-on-LAN, if any."""
+        raw = (
+            self.entry.options.get(CONF_MAC_ADDRESS)
+            or self.entry.data.get(CONF_MAC_ADDRESS)
+            or ""
+        )
+        try:
+            return normalize_mac(str(raw))
+        except ValueError:
+            return ""
+
+    @property
+    def wol_broadcast(self) -> str:
+        """Return broadcast target IP for Wake-on-LAN packets."""
+        raw = (
+            self.entry.options.get(CONF_WOL_BROADCAST)
+            or self.entry.data.get(CONF_WOL_BROADCAST)
+            or DEFAULT_WOL_BROADCAST
+        )
+        return str(raw).strip() or DEFAULT_WOL_BROADCAST
 
     def invalidate_slow_cache(self) -> None:
         """Force slow-changing metadata to refresh on the next poll."""
@@ -1141,22 +1235,37 @@ class ZimaOSCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         try:
             util_raw = await self.client.get_utilization()
-            disks_raw = await self.client.get_disks()
-            v2_storages, v1_storages, merges = await self.client.get_storages()
-            raid_raw = await self.client.get_raid()
-            apps_bundle = await self.client.get_apps_bundle(include_slow=is_slow_cycle)
-            usb_raw = await self.client.get_usb_info()
+            disks_raw, storages_tuple, raid_raw, apps_bundle, usb_raw = await asyncio.gather(
+                self.client.get_disks(),
+                self.client.get_storages(),
+                self.client.get_raid(),
+                self.client.get_apps_bundle(include_slow=is_slow_cycle),
+                self.client.get_usb_info(),
+            )
+            v2_storages, v1_storages, merges = storages_tuple
 
             if is_slow_cycle:
-                hardware = await self.client.get_hardware_info()
-                version = await self.client.get_version_info()
-                device = await self.client.get_device_info()
-                ota = await self.client.get_ota_info()
-                gpu_raw = await self.client.get_gpu_info()
-                ups_raw = await self.client.get_ups_info()
-                vms_raw = await self.client.get_vms()
-                smb_raw = await self.client.get_smb_info()
-                health_services = await self.client.get_health_services()
+                (
+                    hardware,
+                    version,
+                    device,
+                    ota,
+                    gpu_raw,
+                    ups_raw,
+                    vms_raw,
+                    smb_raw,
+                    health_services,
+                ) = await asyncio.gather(
+                    self.client.get_hardware_info(),
+                    self.client.get_version_info(),
+                    self.client.get_device_info(),
+                    self.client.get_ota_info(),
+                    self.client.get_gpu_info(),
+                    self.client.get_ups_info(),
+                    self.client.get_vms(),
+                    self.client.get_smb_info(),
+                    self.client.get_health_services(),
+                )
                 self._slow_cache = {
                     "hardware": hardware,
                     "version": version,
@@ -1176,10 +1285,22 @@ class ZimaOSCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             raise UpdateFailed(f"Error communicating with ZimaOS: {err}") from err
 
         util = normalize_utilization(util_raw)
+        now_mono = time.monotonic()
+        cpu_watts, self._prev_cpu_power = compute_cpu_power_watts(
+            util["cpu"].get("power"),
+            self._prev_cpu_power,
+            now_mono,
+        )
+        if cpu_watts is not None:
+            self._last_cpu_power_watts = cpu_watts
+        elif util["cpu"].get("power") is None:
+            self._last_cpu_power_watts = None
+        util["cpu"]["power_watts"] = cpu_watts if cpu_watts is not None else self._last_cpu_power_watts
+
         down_mbps, up_mbps, rx_bps, tx_bps, new_counters, active_ifaces = compute_network_rates(
             util["net"],
             self._prev_net_counters,
-            time.monotonic(),
+            now_mono,
         )
         self._prev_net_counters = new_counters
 
@@ -1228,6 +1349,7 @@ class ZimaOSCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         ota_cur = ota.get("current", {}) if isinstance(ota, dict) else {}
         ota_lat = ota.get("latest", {}) if isinstance(ota, dict) else {}
         os_codename = str(ota_cur.get("code") or "").strip() or None
+        release_note = str(ota_lat.get("release_note") or ota_cur.get("release_note") or "").strip() or None
         raw_dev_gpus = device.get("gpu")
         gpu_models = (
             [str(g).strip() for g in raw_dev_gpus if isinstance(g, str) and g.strip()]
@@ -1303,6 +1425,7 @@ class ZimaOSCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 "os_version": os_version or "Unknown",
                 "latest_version": latest_version or os_version or "Unknown",
                 "os_codename": os_codename,
+                "release_note": release_note,
                 "gpu_models": gpu_models,
                 "update_available": update_available,
                 "kernel_version": str(device.get("kernel_version") or ""),
@@ -1378,6 +1501,21 @@ class ZimaOSCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     async def async_shutdown(self) -> None:
         await self.client.shutdown()
+
+    async def async_wake(
+        self,
+        mac_address: str | None = None,
+        broadcast: str | None = None,
+    ) -> None:
+        """Send a Wake-on-LAN magic packet to the ZimaOS NAS."""
+        target_mac = normalize_mac(mac_address) if mac_address is not None else self.wol_mac
+        if not target_mac:
+            raise ValueError("Wake-on-LAN MAC address is not configured")
+        await asyncio.to_thread(
+            send_wol_magic_packet,
+            target_mac,
+            broadcast or self.wol_broadcast,
+        )
 
     async def async_deep_probe(self, hass: HomeAssistant) -> dict[str, Any]:
         """Run read-only API probe and post redacted summary to HA notifications."""

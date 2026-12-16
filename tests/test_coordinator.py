@@ -20,11 +20,13 @@ from custom_components.zimaos.const import DOMAIN  # noqa: E402
 from custom_components.zimaos.coordinator import (  # noqa: E402
     ZimaOSCoordinator,
     _summarize_probe_value,
+    compute_cpu_power_watts,
     compute_network_rates,
     extract_localized_title,
     normalize_apps,
     normalize_disks,
     normalize_gpu,
+    normalize_mac,
     normalize_raids,
     normalize_storages,
     normalize_ups,
@@ -544,6 +546,71 @@ class TestZimaOSCoordinatorAndHelpers(unittest.IsolatedAsyncioTestCase):
         d = await coord._async_update_data()
         self.assertEqual(len(d["usb"]["disks"]), 1)
         self.assertEqual(d["usb"]["disks"][0]["name"], "sdb")
+
+    async def test_v230_cpu_power_delta_mac_normalization_and_parallel_release_note(self) -> None:
+        # Direct numeric watts
+        self.assertEqual(compute_cpu_power_watts(18.44, None, 100.0), (18.4, None))
+
+        # RAPL microjoule counter delta: +125,000,000 uJ over 10s = 12.5 W
+        w1, s1 = compute_cpu_power_watts({"timestamp": "1000", "value": "500000000"}, None, 100.0)
+        self.assertIsNone(w1)
+        self.assertEqual(s1, (1000.0, 500_000_000.0))
+
+        w2, s2 = compute_cpu_power_watts({"timestamp": "1010", "value": "625000000"}, s1, 110.0)
+        self.assertEqual(w2, 12.5)
+        self.assertEqual(s2, (1010.0, 625_000_000.0))
+
+        # Counter wraparound resets cleanly
+        w3, _ = compute_cpu_power_watts({"timestamp": "1020", "value": "1000"}, s2, 120.0)
+        self.assertIsNone(w3)
+
+        # MAC address normalization & validation
+        self.assertEqual(normalize_mac("aa-bb-cc-dd-ee-ff"), "AA:BB:CC:DD:EE:FF")
+        self.assertEqual(normalize_mac("001122334455"), "00:11:22:33:44:55")
+        self.assertEqual(normalize_mac(""), "")
+        with self.assertRaises(ValueError):
+            normalize_mac("not-a-valid-mac")
+
+        # Coordinator parallel polling computes RAPL power across two polls and preserves OTA release_note
+        hass = HomeAssistant()
+        entry = ConfigEntry(data={"host": "192.168.1.100", "mac_address": "aa:bb:cc:dd:ee:ff"})
+        client = _StubClient()
+        poll_idx = 0
+
+        async def util_rapl() -> dict[str, Any]:
+            nonlocal poll_idx
+            poll_idx += 1
+            return {
+                "cpu": {
+                    "percent": 15.0,
+                    "num": 4,
+                    "model": "intel",
+                    "power": {
+                        "timestamp": str(2000 + poll_idx * 10),
+                        "value": str(1_000_000_000 + poll_idx * 140_000_000),
+                    },
+                },
+                "mem": {"total": 8 * 1024**3, "used": 2 * 1024**3, "available": 6 * 1024**3, "usedPercent": 25.0},
+                "net": [{"name": "eth0", "bytesRecv": 1000, "bytesSent": 500, "state": "up", "time": 2000 + poll_idx * 10}],
+            }
+
+        async def ota_notes() -> dict[str, Any]:
+            return {
+                "current": {"version": "1.8.1", "code": "Polaris"},
+                "latest": {"version": "1.8.2", "has_update": True, "release_note": "## [1.8.2]\n- Improved reliability"},
+            }
+
+        client.get_utilization = util_rapl  # type: ignore[method-assign]
+        client.get_ota_info = ota_notes  # type: ignore[method-assign]
+        coord = ZimaOSCoordinator(hass, entry, client)
+
+        d1 = await coord._async_update_data()
+        self.assertIsNone(d1["cpu"]["power_watts"])
+        self.assertEqual(d1["system"]["release_note"], "## [1.8.2]\n- Improved reliability")
+        self.assertEqual(coord.wol_mac, "AA:BB:CC:DD:EE:FF")
+
+        d2 = await coord._async_update_data()
+        self.assertEqual(d2["cpu"]["power_watts"], 14.0)
 
 
 if __name__ == "__main__":

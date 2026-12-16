@@ -1,0 +1,75 @@
+name: CI & HACS Validation
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: Python & Card JS Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Compile & run Python unit tests
+        run: |
+          python3 -m py_compile custom_components/zimaos/*.py scripts/test_connection.py tests/*.py
+          python3 -m unittest discover -s tests -p "test_*.py" -v
+
+      - name: Validate JSON manifests & translations
+        run: |
+          python3 -c '
+          import json, pathlib
+          for p in [
+              "hacs.json",
+              "custom_components/zimaos/manifest.json",
+              "custom_components/zimaos/strings.json",
+              "custom_components/zimaos/translations/en.json",
+              "custom_components/zimaos/translations/id.json",
+          ]:
+              json.loads(pathlib.Path(p).read_text(encoding="utf-8"))
+          print("JSON_FILES_VALID")
+          '
+
+      - name: Run Lovelace card JS tests
+        run: node tests/test_card_js.mjs
+
+  hassfest:
+    name: Home Assistant Hassfest
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run Hassfest
+        uses: home-assistant/actions/hassfest@master
+
+  hacs:
+    name: HACS Validation
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate with HACS
+        uses: hacs/action@main
+        with:
+          category: integration
+          ignore: brands

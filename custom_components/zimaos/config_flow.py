@@ -21,11 +21,13 @@ from .const import (
     CONF_ENABLE_APP_SWITCHES,
     CONF_ENABLE_DISK_SENSORS,
     CONF_HOST,
+    CONF_MAC_ADDRESS,
     CONF_PASSWORD,
     CONF_PORT,
     CONF_SCAN_INTERVAL,
     CONF_USERNAME,
     CONF_VERIFY_SSL,
+    CONF_WOL_BROADCAST,
     DEFAULT_ENABLE_APP_SWITCHES,
     DEFAULT_ENABLE_DISK_SENSORS,
     DEFAULT_HOST,
@@ -34,13 +36,14 @@ from .const import (
     DEFAULT_SCAN_INTERVAL,
     DEFAULT_USERNAME,
     DEFAULT_VERIFY_SSL,
+    DEFAULT_WOL_BROADCAST,
     DOMAIN,
     MAX_PORT,
     MAX_SCAN_INTERVAL,
     MIN_PORT,
     MIN_SCAN_INTERVAL,
 )
-from .coordinator import sanitize_hardware_model
+from .coordinator import normalize_mac, sanitize_hardware_model
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -101,6 +104,9 @@ def _user_schema(defaults: dict[str, Any] | None = None) -> vol.Schema:
             vol.Optional(
                 CONF_VERIFY_SSL, default=bool(d.get(CONF_VERIFY_SSL, DEFAULT_VERIFY_SSL))
             ): bool,
+            vol.Optional(
+                CONF_MAC_ADDRESS, default=str(d.get(CONF_MAC_ADDRESS, ""))
+            ): str,
         }
     )
 
@@ -114,6 +120,12 @@ class ZimaOSConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         """Handle the initial setup step."""
         errors: dict[str, str] = {}
         if user_input is not None:
+            mac_norm = ""
+            try:
+                mac_norm = normalize_mac(str(user_input.get(CONF_MAC_ADDRESS) or ""))
+            except ValueError:
+                errors[CONF_MAC_ADDRESS] = "invalid_mac"
+
             cleaned = {
                 CONF_HOST: user_input[CONF_HOST].strip(),
                 CONF_PORT: int(user_input.get(CONF_PORT, DEFAULT_PORT)),
@@ -122,24 +134,28 @@ class ZimaOSConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 CONF_PASSWORD: user_input[CONF_PASSWORD],
                 CONF_VERIFY_SSL: bool(user_input.get(CONF_VERIFY_SSL, DEFAULT_VERIFY_SSL)),
             }
-            try:
-                info = await _validate_connection(self.hass, cleaned)
-            except ZimaOSAuthError:
-                errors["base"] = "invalid_auth"
-            except ZimaOSRateLimitError:
-                errors["base"] = "rate_limited"
-            except ZimaOSConnectionError:
-                errors["base"] = "cannot_connect"
-            except Exception:  # noqa: BLE001
-                _LOGGER.exception("Unexpected error during ZimaOS setup")
-                errors["base"] = "unknown"
-            else:
-                unique_id = info.get("serial_number") or info.get("display_host") or cleaned[CONF_HOST]
-                await self.async_set_unique_id(str(unique_id))
-                self._abort_if_unique_id_configured()
-                label = info.get("hostname") or info["model"]
-                title = f"{label} ({info['display_host']})"
-                return self.async_create_entry(title=title, data=cleaned)
+            if mac_norm:
+                cleaned[CONF_MAC_ADDRESS] = mac_norm
+
+            if not errors:
+                try:
+                    info = await _validate_connection(self.hass, cleaned)
+                except ZimaOSAuthError:
+                    errors["base"] = "invalid_auth"
+                except ZimaOSRateLimitError:
+                    errors["base"] = "rate_limited"
+                except ZimaOSConnectionError:
+                    errors["base"] = "cannot_connect"
+                except Exception:  # noqa: BLE001
+                    _LOGGER.exception("Unexpected error during ZimaOS setup")
+                    errors["base"] = "unknown"
+                else:
+                    unique_id = info.get("serial_number") or info.get("display_host") or cleaned[CONF_HOST]
+                    await self.async_set_unique_id(str(unique_id))
+                    self._abort_if_unique_id_configured()
+                    label = info.get("hostname") or info["model"]
+                    title = f"{label} ({info['display_host']})"
+                    return self.async_create_entry(title=title, data=cleaned)
 
         return self.async_show_form(
             step_id="user",
@@ -203,7 +219,14 @@ class ZimaOSConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         entry = self._get_reconfigure_entry()
 
         if user_input is not None:
+            mac_norm = ""
+            try:
+                mac_norm = normalize_mac(str(user_input.get(CONF_MAC_ADDRESS) or ""))
+            except ValueError:
+                errors[CONF_MAC_ADDRESS] = "invalid_mac"
+
             updated = {
+                **entry.data,
                 CONF_HOST: user_input[CONF_HOST].strip(),
                 CONF_PORT: int(user_input.get(CONF_PORT, DEFAULT_PORT)),
                 CONF_USERNAME: user_input.get(CONF_USERNAME, DEFAULT_USERNAME).strip()
@@ -211,18 +234,24 @@ class ZimaOSConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 CONF_PASSWORD: user_input[CONF_PASSWORD],
                 CONF_VERIFY_SSL: bool(user_input.get(CONF_VERIFY_SSL, DEFAULT_VERIFY_SSL)),
             }
-            try:
-                await _validate_connection(self.hass, updated)
-            except ZimaOSAuthError:
-                errors["base"] = "invalid_auth"
-            except ZimaOSRateLimitError:
-                errors["base"] = "rate_limited"
-            except ZimaOSConnectionError:
-                errors["base"] = "cannot_connect"
-            except Exception:  # noqa: BLE001
-                errors["base"] = "unknown"
+            if mac_norm:
+                updated[CONF_MAC_ADDRESS] = mac_norm
             else:
-                return self.async_update_reload_and_abort(entry, data=updated)
+                updated.pop(CONF_MAC_ADDRESS, None)
+
+            if not errors:
+                try:
+                    await _validate_connection(self.hass, updated)
+                except ZimaOSAuthError:
+                    errors["base"] = "invalid_auth"
+                except ZimaOSRateLimitError:
+                    errors["base"] = "rate_limited"
+                except ZimaOSConnectionError:
+                    errors["base"] = "cannot_connect"
+                except Exception:  # noqa: BLE001
+                    errors["base"] = "unknown"
+                else:
+                    return self.async_update_reload_and_abort(entry, data=updated)
 
         return self.async_show_form(
             step_id="reconfigure",
@@ -243,25 +272,49 @@ class ZimaOSOptionsFlowHandler(config_entries.OptionsFlow):
     """Handle options flow for polling interval and entity switches."""
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> FlowResult:
-        """Manage polling interval, app switches, and per-disk/volume sensors."""
-        if user_input is not None:
-            return self.async_create_entry(title="", data=user_input)
-
+        """Manage polling interval, app switches, per-disk sensors, and Wake-on-LAN."""
+        errors: dict[str, str] = {}
         opts = self.config_entry.options
+
+        if user_input is not None:
+            try:
+                mac_norm = normalize_mac(str(user_input.get(CONF_MAC_ADDRESS) or ""))
+            except ValueError:
+                errors[CONF_MAC_ADDRESS] = "invalid_mac"
+            else:
+                out = dict(user_input)
+                out[CONF_MAC_ADDRESS] = mac_norm
+                out[CONF_WOL_BROADCAST] = (
+                    str(user_input.get(CONF_WOL_BROADCAST) or "").strip() or DEFAULT_WOL_BROADCAST
+                )
+                return self.async_create_entry(title="", data=out)
+
+        defaults = user_input or opts
         schema = vol.Schema(
             {
                 vol.Required(
                     CONF_SCAN_INTERVAL,
-                    default=int(opts.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)),
+                    default=int(defaults.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)),
                 ): vol.All(vol.Coerce(int), vol.Range(min=MIN_SCAN_INTERVAL, max=MAX_SCAN_INTERVAL)),
                 vol.Required(
                     CONF_ENABLE_APP_SWITCHES,
-                    default=bool(opts.get(CONF_ENABLE_APP_SWITCHES, DEFAULT_ENABLE_APP_SWITCHES)),
+                    default=bool(defaults.get(CONF_ENABLE_APP_SWITCHES, DEFAULT_ENABLE_APP_SWITCHES)),
                 ): bool,
                 vol.Required(
                     CONF_ENABLE_DISK_SENSORS,
-                    default=bool(opts.get(CONF_ENABLE_DISK_SENSORS, DEFAULT_ENABLE_DISK_SENSORS)),
+                    default=bool(defaults.get(CONF_ENABLE_DISK_SENSORS, DEFAULT_ENABLE_DISK_SENSORS)),
                 ): bool,
+                vol.Optional(
+                    CONF_MAC_ADDRESS,
+                    default=str(
+                        defaults.get(CONF_MAC_ADDRESS)
+                        or self.config_entry.data.get(CONF_MAC_ADDRESS, "")
+                    ),
+                ): str,
+                vol.Optional(
+                    CONF_WOL_BROADCAST,
+                    default=str(defaults.get(CONF_WOL_BROADCAST, DEFAULT_WOL_BROADCAST)),
+                ): str,
             }
         )
-        return self.async_show_form(step_id="init", data_schema=schema)
+        return self.async_show_form(step_id="init", data_schema=schema, errors=errors)

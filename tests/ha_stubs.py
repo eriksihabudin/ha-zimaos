@@ -5,7 +5,7 @@ import logging
 import sys
 import types
 from dataclasses import dataclass, field
-from enum import StrEnum
+from enum import IntFlag, StrEnum
 from typing import Any
 
 
@@ -46,6 +46,7 @@ def install_ha_stubs() -> None:
         BINARY_SENSOR = "binary_sensor"
         SWITCH = "switch"
         BUTTON = "button"
+        UPDATE = "update"
 
     class EntityCategory(StrEnum):
         CONFIG = "config"
@@ -65,12 +66,16 @@ def install_ha_stubs() -> None:
     class UnitOfTemperature(StrEnum):
         CELSIUS = "°C"
 
+    class UnitOfPower(StrEnum):
+        WATT = "W"
+
     const.Platform = Platform
     const.EntityCategory = EntityCategory
     const.EVENT_HOMEASSISTANT_STARTED = "homeassistant_started"
     const.PERCENTAGE = "%"
     const.UnitOfDataRate = UnitOfDataRate
     const.UnitOfInformation = UnitOfInformation
+    const.UnitOfPower = UnitOfPower
     const.UnitOfTime = UnitOfTime
     const.UnitOfTemperature = UnitOfTemperature
 
@@ -399,6 +404,7 @@ def install_ha_stubs() -> None:
         DATA_RATE = "data_rate"
         DATA_SIZE = "data_size"
         DURATION = "duration"
+        POWER = "power"
         TEMPERATURE = "temperature"
         BATTERY = "battery"
 
@@ -444,6 +450,25 @@ def install_ha_stubs() -> None:
 
     btn.ButtonDeviceClass = ButtonDeviceClass
     btn.ButtonEntity = ButtonEntity
+
+    upd = types.ModuleType("homeassistant.components.update")
+
+    class UpdateDeviceClass(StrEnum):
+        FIRMWARE = "firmware"
+
+    class UpdateEntityFeature(IntFlag):
+        INSTALL = 1
+        SPECIFIC_VERSION = 2
+        PROGRESS = 4
+        BACKUP = 8
+        RELEASE_NOTES = 16
+
+    class UpdateEntity:
+        pass
+
+    upd.UpdateDeviceClass = UpdateDeviceClass
+    upd.UpdateEntityFeature = UpdateEntityFeature
+    upd.UpdateEntity = UpdateEntity
 
     http_comp = types.ModuleType("homeassistant.components.http")
 
@@ -523,6 +548,7 @@ def install_ha_stubs() -> None:
         "homeassistant.components.binary_sensor": bsensor,
         "homeassistant.components.switch": sw,
         "homeassistant.components.button": btn,
+        "homeassistant.components.update": upd,
         "homeassistant.components.http": http_comp,
         "homeassistant.components.frontend": frontend_comp,
         "homeassistant.components.lovelace": lovelace_comp,

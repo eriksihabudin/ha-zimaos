@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
@@ -37,6 +38,8 @@ def build_zimaos_device_info(coordinator: ZimaOSCoordinator, entry: ConfigEntry)
         or coordinator.client.base_url
         or f"http://{host}",
     }
+    if getattr(coordinator, "wol_mac", ""):
+        kwargs["connections"] = {(dr.CONNECTION_NETWORK_MAC, coordinator.wol_mac)}
     return DeviceInfo(**kwargs)
 
 

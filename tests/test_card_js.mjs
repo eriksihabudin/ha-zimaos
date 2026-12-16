@@ -145,6 +145,7 @@ assert.equal(stubCfg.color_theme, "auto");
 assert.equal(stubCfg.theme_mode, "auto");
 assert.equal(stubCfg.network_style, "fiber");
 assert.equal(stubCfg.network_speed_mode, "realtime");
+assert.equal(stubCfg.language, "auto");
 
 const editor = ZimaOSCard.getConfigElement();
 assert.ok(editor instanceof ZimaOSCardEditor);
@@ -155,6 +156,7 @@ assert.ok(editor.shadowRoot.getElementById("ed-color-theme"));
 assert.ok(editor.shadowRoot.getElementById("ed-theme-mode"));
 assert.ok(editor.shadowRoot.getElementById("ed-net-style"));
 assert.ok(editor.shadowRoot.getElementById("ed-net-speed"));
+assert.ok(editor.shadowRoot.getElementById("ed-lang"));
 
 const editorChanges = [];
 editor.addEventListener("config-changed", (ev) => editorChanges.push(ev.detail.config));
@@ -221,6 +223,7 @@ const mockHass = {
     "sensor.z_info": { entity_id: "sensor.z_info", platform: "zimaos", device_id: "dev1" },
     "binary_sensor.z_online": { entity_id: "binary_sensor.z_online", platform: "zimaos", device_id: "dev1" },
     "sensor.z_cpu": { entity_id: "sensor.z_cpu", platform: "zimaos", device_id: "dev1" },
+    "sensor.z_cpu_power": { entity_id: "sensor.z_cpu_power", platform: "zimaos", device_id: "dev1" },
     "sensor.z_mem": { entity_id: "sensor.z_mem", platform: "zimaos", device_id: "dev1" },
     "sensor.z_storage": { entity_id: "sensor.z_storage", platform: "zimaos", device_id: "dev1" },
     "sensor.z_down": { entity_id: "sensor.z_down", platform: "zimaos", device_id: "dev1" },
@@ -230,8 +233,10 @@ const mockHass = {
     "switch.z_app_immich": { entity_id: "switch.z_app_immich", platform: "zimaos", device_id: "dev1" },
     "switch.z_usb_auto": { entity_id: "switch.z_usb_auto", platform: "zimaos", device_id: "dev1" },
     "button.z_refresh": { entity_id: "button.z_refresh", platform: "zimaos", device_id: "dev1" },
+    "button.z_wake": { entity_id: "button.z_wake", platform: "zimaos", device_id: "dev1" },
     "button.z_reboot": { entity_id: "button.z_reboot", platform: "zimaos", device_id: "dev1" },
     "button.z_shutdown": { entity_id: "button.z_shutdown", platform: "zimaos", device_id: "dev1" },
+    "update.z_os": { entity_id: "update.z_os", platform: "zimaos", device_id: "dev1" },
   },
   states: {
     "sensor.z_info": {
@@ -261,6 +266,7 @@ const mockHass = {
     },
     "binary_sensor.z_online": { entity_id: "binary_sensor.z_online", state: "on", attributes: { entity_role: "system_online" } },
     "sensor.z_cpu": { entity_id: "sensor.z_cpu", state: "28.4", attributes: { entity_role: "cpu_usage", cores: 8 } },
+    "sensor.z_cpu_power": { entity_id: "sensor.z_cpu_power", state: "11.8", attributes: { entity_role: "cpu_power" } },
     "sensor.z_mem": { entity_id: "sensor.z_mem", state: "52.0", attributes: { entity_role: "memory_usage", used_gb: 16.6, total_gb: 32.0 } },
     "sensor.z_storage": {
       entity_id: "sensor.z_storage",
@@ -311,8 +317,10 @@ const mockHass = {
     "switch.z_app_immich": { entity_id: "switch.z_app_immich", state: "on", attributes: { entity_role: "app_switch", app_id: "immich" } },
     "switch.z_usb_auto": { entity_id: "switch.z_usb_auto", state: "on", attributes: { entity_role: "usb_auto_mount" } },
     "button.z_refresh": { entity_id: "button.z_refresh", state: "unknown", attributes: { entity_role: "refresh" } },
+    "button.z_wake": { entity_id: "button.z_wake", state: "unknown", attributes: { entity_role: "wake" } },
     "button.z_reboot": { entity_id: "button.z_reboot", state: "unknown", attributes: { entity_role: "reboot" } },
     "button.z_shutdown": { entity_id: "button.z_shutdown", state: "unknown", attributes: { entity_role: "shutdown" } },
+    "update.z_os": { entity_id: "update.z_os", state: "on", attributes: { entity_role: "os_update_entity" } },
   },
   callService(domain, service, data) {
     serviceCalls.push({ domain, service, data });
@@ -326,7 +334,9 @@ assert.ok(sr.getElementById("sec-header").innerHTML.includes("Update Tersedia"))
 assert.ok(!sr.getElementById("sec-header").innerHTML.includes('data-action="reboot"'));
 assert.ok(!sr.getElementById("sec-header").innerHTML.includes('data-action="shutdown"'));
 assert.ok(!sr.getElementById("sec-header").innerHTML.includes('data-action="refresh"'));
+assert.ok(!sr.getElementById("sec-header").innerHTML.includes('data-action="wake"'));
 assert.ok(sr.getElementById("sec-system").innerHTML.includes('data-action="refresh"'));
+assert.ok(sr.getElementById("sec-system").innerHTML.includes('data-action="wake"'));
 assert.ok(sr.getElementById("sec-system").innerHTML.includes('data-action="deep-probe"'));
 assert.ok(sr.getElementById("sec-system").innerHTML.includes('data-action="reboot"'));
 assert.ok(sr.getElementById("sec-system").innerHTML.includes('data-action="shutdown"'));
@@ -335,6 +345,7 @@ assert.ok(sr.getElementById("sec-system").innerHTML.includes("Intel Core i5-1240
 assert.ok(sr.getElementById("sec-system").innerHTML.includes("DDR5 • 4800 MT/s • 2 Slot"));
 assert.ok(sr.getElementById("sec-system").innerHTML.includes("Intel UHD 730"));
 assert.ok(sr.getElementById("sec-resources").innerHTML.includes("28%"));
+assert.ok(sr.getElementById("sec-resources").innerHTML.includes("CPU: 11.8W"));
 assert.ok(!sr.getElementById("sec-resources").innerHTML.includes("Unknown"));
 assert.ok(sr.getElementById("sec-network").innerHTML.includes("85.20"));
 assert.ok(sr.getElementById("sec-bays").innerHTML.includes("sda"));
@@ -359,11 +370,13 @@ const hdrEl = sr.getElementById("sec-header");
 const prevHdr = hdrEl.innerHTML;
 let hdrWrites = 0;
 Object.defineProperty(hdrEl, "innerHTML", {
+  configurable: true,
   get: () => prevHdr,
   set: () => { hdrWrites += 1; },
 });
 card.hass = mockHass;
 assert.equal(hdrWrites, 0);
+delete hdrEl.innerHTML;
 
 // Bay inspector click
 card._handleClick({ target: { closest: () => ({ dataset: { action: "inspect-bay", bayId: "sda" } }) } });
@@ -494,6 +507,40 @@ assert.equal(bridgeSlot.dataset.downRate, "1.00");
 card.setConfig({ type: "custom:zimaos-card", network_style: "fiber", network_speed_mode: "off" });
 card.hass = mockHass;
 assert.ok(bridgeSlot.className.includes("bridge-static"));
+
+// v2.3.0: Wake button click, hass-more-info on metric tap, and auto ID/EN i18n
+card._handleClick({ target: { closest: () => ({ dataset: { action: "wake" } }) } });
+const wakeCall = serviceCalls.pop();
+assert.equal(wakeCall.domain, "button");
+assert.equal(wakeCall.service, "press");
+assert.equal(wakeCall.data.entity_id, "button.z_wake");
+
+const moreInfoEvents = [];
+card.addEventListener("hass-more-info", (ev) => moreInfoEvents.push(ev.detail));
+card._handleClick({ target: { closest: () => ({ dataset: { action: "more-info", entity: "sensor.z_cpu_power" } }) } });
+card._handleClick({ target: { closest: () => ({ dataset: { action: "more-info", entity: "update.z_os" } }) } });
+assert.deepEqual(moreInfoEvents, [{ entityId: "sensor.z_cpu_power" }, { entityId: "update.z_os" }]);
+
+// Language switching via hass.language ("en") & editor label sync preserving title input identity
+mockHass.language = "en";
+card.setConfig({ type: "custom:zimaos-card", language: "auto" });
+card.hass = mockHass;
+assert.ok(sr.getElementById("sec-header").innerHTML.includes("Update Available"));
+assert.ok(sr.getElementById("tab-bar").innerHTML.includes("Overview"));
+assert.ok(sr.getElementById("sec-resources").innerHTML.includes("NAS Resources"));
+assert.ok(sr.getElementById("sec-system").innerHTML.includes("Wake NAS (WoL)"));
+assert.equal(sr.getElementById("net-title-lbl").textContent, "Live Network Traffic");
+
+const ed2 = ZimaOSCard.getConfigElement();
+ed2.setConfig({ ...stubCfg, language: "auto" });
+const ed2Title = ed2.shadowRoot.getElementById("ed-title");
+ed2Title.value = "Home NAS";
+ed2.shadowRoot.activeElement = ed2Title;
+ed2.hass = { language: "en", devices: mockHass.devices };
+assert.equal(ed2.shadowRoot.getElementById("ed-lbl-layout").textContent, "Layout Mode");
+assert.strictEqual(ed2.shadowRoot.getElementById("ed-title"), ed2Title);
+assert.equal(ed2Title.value, "Home NAS");
+ed2.disconnectedCallback();
 
 card.disconnectedCallback();
 console.log("ALL ZIMAOS CARD JS TESTS PASSED");

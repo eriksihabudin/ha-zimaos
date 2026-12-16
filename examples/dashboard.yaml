@@ -6,6 +6,11 @@ views:
     cards:
       - type: custom:zimaos-card
         title: ZimaOS NAS
+        color_theme: auto
+        theme_mode: auto
+        network_style: fiber
+        network_speed_mode: realtime
+        language: auto
         layout: tabbed
         default_tab: overview
         animations: true

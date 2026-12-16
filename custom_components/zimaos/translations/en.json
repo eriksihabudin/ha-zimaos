@@ -9,7 +9,8 @@
           "port": "Port",
           "username": "Username",
           "password": "Password",
-          "verify_ssl": "Verify SSL Certificate"
+          "verify_ssl": "Verify SSL Certificate",
+          "mac_address": "MAC Address for Wake-on-LAN (optional)"
         }
       },
       "reauth_confirm": {
@@ -28,7 +29,8 @@
           "port": "Port",
           "username": "Username",
           "password": "Password",
-          "verify_ssl": "Verify SSL Certificate"
+          "verify_ssl": "Verify SSL Certificate",
+          "mac_address": "MAC Address for Wake-on-LAN (optional)"
         }
       }
     },
@@ -36,6 +38,7 @@
       "cannot_connect": "Failed to connect to ZimaOS API. Check host, port, and network reachability.",
       "invalid_auth": "Invalid username or password.",
       "rate_limited": "ZimaOS login rate limit reached (max 5 attempts/minute). Please wait and try again.",
+      "invalid_mac": "Invalid MAC address format. Use AA:BB:CC:DD:EE:FF.",
       "unknown": "Unexpected error occurred while connecting."
     },
     "abort": {
@@ -51,9 +54,14 @@
         "data": {
           "scan_interval": "Polling interval (seconds)",
           "enable_app_switches": "Create switch entities for Docker apps",
-          "enable_disk_sensors": "Create per-disk, per-volume, and per-RAID sensors"
+          "enable_disk_sensors": "Create per-disk, per-volume, and per-RAID sensors",
+          "mac_address": "MAC Address for Wake-on-LAN (optional)",
+          "wol_broadcast": "Wake-on-LAN broadcast address"
         }
       }
+    },
+    "error": {
+      "invalid_mac": "Invalid MAC address format. Use AA:BB:CC:DD:EE:FF."
     }
   }
 }

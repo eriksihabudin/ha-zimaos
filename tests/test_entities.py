@@ -18,9 +18,11 @@ from custom_components.zimaos import (  # noqa: E402
     binary_sensor,
     button,
     config_flow,
+    coordinator as coord_mod,
     diagnostics,
     sensor,
     switch,
+    update,
 )
 from custom_components.zimaos.const import DOMAIN  # noqa: E402
 from custom_components.zimaos.coordinator import ZimaOSCoordinator  # noqa: E402
@@ -249,6 +251,178 @@ class TestZimaOSEntitiesAndFlow(unittest.IsolatedAsyncioTestCase):
             await async_unload_entry(hass, entry)
         finally:
             init_mod.ZimaOSClient = orig_client_cls  # type: ignore[assignment]
+
+    async def test_v230_update_entities_cpu_power_wol_availability_and_redaction(self) -> None:
+        from custom_components.zimaos.entity import build_zimaos_device_info  # noqa: E402
+
+        hass = HomeAssistant()
+        entry = ConfigEntry(
+            entry_id="zima_230",
+            domain=DOMAIN,
+            data={
+                "host": "192.168.1.100",
+                "username": "admin",
+                "password": "secret",
+                "mac_address": "aa:bb:cc:dd:ee:ff",
+            },
+        )
+        client = _StubClient()
+        sample_idx = 0
+
+        async def util_power() -> dict[str, Any]:
+            nonlocal sample_idx
+            sample_idx += 1
+            return {
+                "cpu": {
+                    "percent": 18.0,
+                    "num": 4,
+                    "temperature": 44,
+                    "power": {
+                        "timestamp": str(1000 + sample_idx * 10),
+                        "value": str(sample_idx * 120_000_000),
+                    },
+                },
+                "mem": {"total": 16 * 1024**3, "used": 4 * 1024**3, "available": 12 * 1024**3, "usedPercent": 25.0},
+                "net": [{"name": "enp2s0", "bytesRecv": 1000, "bytesSent": 500, "state": "up", "time": 1000 + sample_idx * 10}],
+            }
+
+        async def apps_bundle_with_imgs(*, include_slow: bool = True, force: bool = False) -> dict[str, Any]:
+            return {
+                "appgrid": [
+                    {
+                        "name": "immich",
+                        "store_app_id": "immich",
+                        "title": {"en_US": "Immich"},
+                        "status": "running",
+                        "app_type": "v2app",
+                        "image": "ghcr.io/immich-app/immich-server:v1.118.0",
+                    },
+                    {
+                        "name": "plex",
+                        "store_app_id": "plex",
+                        "title": {"en_US": "Plex"},
+                        "status": "exited",
+                        "app_type": "v2app",
+                        "image": "lscr.io/linuxserver/plex:1.41.0",
+                    },
+                ],
+                "compose": {},
+                "usage": [],
+                "upgradable": [{"store_app_id": "plex"}] if include_slow else None,
+            }
+
+        async def ota_full() -> dict[str, Any]:
+            return {
+                "current": {"version": "1.8.1", "code": "Polaris"},
+                "latest": {"version": "1.8.2", "has_update": True, "release_note": "## [1.8.2]\n- New features"},
+            }
+
+        async def dev_sensitive() -> dict[str, Any]:
+            return {
+                "hostname": "ZimaCube",
+                "model": "ZimaCube Pro",
+                "serial_number": "SER-999",
+                "device_code": "dev-code-secret",
+                "uuid": "00000000-0000-0000-0000-000000000099",
+                "hash": "secret-hash",
+                "os_version": "1.8.1",
+            }
+
+        client.get_utilization = util_power  # type: ignore[method-assign]
+        client.get_apps_bundle = apps_bundle_with_imgs  # type: ignore[method-assign]
+        client.get_ota_info = ota_full  # type: ignore[method-assign]
+        client.get_device_info = dev_sensitive  # type: ignore[method-assign]
+
+        coord = ZimaOSCoordinator(hass, entry, client)
+        await coord.async_config_entry_first_refresh()
+        entry.runtime_data = coord
+
+        sensors: list[Any] = []
+        switches: list[Any] = []
+        buttons: list[Any] = []
+        updates: list[Any] = []
+        await sensor.async_setup_entry(hass, entry, lambda items: sensors.extend(items))
+        await switch.async_setup_entry(hass, entry, lambda items: switches.extend(items))
+        await button.async_setup_entry(hass, entry, lambda items: buttons.extend(items))
+        await update.async_setup_entry(hass, entry, lambda items: updates.extend(items))
+
+        # Second refresh yields computed CPU power in Watts and discovers CPU Power sensor
+        await coord.async_request_refresh()
+        all_ents = (*sensors, *switches, *buttons, *updates)
+        by_uid = {e._attr_unique_id: e for e in all_ents}
+
+        self.assertIn("zima_230_cpu_power", by_uid)
+        self.assertEqual(by_uid["zima_230_cpu_power"].native_value, 12.0)
+
+        # Native Update entities: OS firmware + Docker apps
+        os_upd = by_uid["zima_230_os_update_entity"]
+        self.assertEqual(os_upd.installed_version, "1.8.1")
+        self.assertEqual(os_upd.latest_version, "1.8.2")
+        self.assertEqual(os_upd.release_notes(), "## [1.8.2]\n- New features")
+        self.assertEqual(await os_upd.async_release_notes(), "## [1.8.2]\n- New features")
+        self.assertIn("New features", os_upd.release_summary)
+
+        plex_upd = by_uid["zima_230_app_update_plex"]
+        self.assertEqual(plex_upd.installed_version, "1.41.0")
+        self.assertEqual(plex_upd.latest_version, "1.41.0+update")
+        await plex_upd.async_install(None, False)
+        self.assertIn("update:plex", client.calls)
+        self.assertFalse(plex_upd.in_progress)
+
+        # Dynamic entities mark unavailable when removed from coordinator data
+        immich_sw = by_uid["zima_230_app_immich"]
+        vol_sensor = by_uid["zima_230_volume_data"]
+        self.assertTrue(immich_sw.available)
+        self.assertTrue(vol_sensor.available)
+        coord.data["apps"] = []
+        coord.data["storage"]["volumes"] = []
+        self.assertFalse(immich_sw.available)
+        self.assertFalse(plex_upd.available)
+        self.assertFalse(vol_sensor.available)
+
+        # Wake-on-LAN button stays available even when coordinator.data is None
+        wake_btn = by_uid["zima_230_wake_button"]
+        coord.data = None
+        self.assertTrue(wake_btn.available)
+
+        sent_wol: list[tuple[str, str]] = []
+        orig_wol = coord_mod.send_wol_magic_packet
+        coord_mod.send_wol_magic_packet = lambda mac, bcast="255.255.255.255", port=9: sent_wol.append((mac, bcast))
+        try:
+            await wake_btn.async_press()
+            self.assertEqual(sent_wol, [("AA:BB:CC:DD:EE:FF", "255.255.255.255")])
+
+            hass.config_entries.entries.append(entry)
+            # Wake service test
+            from custom_components.zimaos import _async_register_services  # noqa: E402
+
+            await _async_register_services(hass)
+            await hass.services.async_call(DOMAIN, "wake", {"entry_id": "zima_230", "broadcast_address": "192.168.1.255"})
+            self.assertEqual(sent_wol[-1], ("AA:BB:CC:DD:EE:FF", "192.168.1.255"))
+        finally:
+            coord_mod.send_wol_magic_packet = orig_wol
+
+        # DeviceInfo includes MAC connection
+        dev_info = build_zimaos_device_info(coord, entry)
+        self.assertIn(("mac", "AA:BB:CC:DD:EE:FF"), dev_info["connections"])
+
+        # ConfigFlow / OptionsFlow reject invalid MAC
+        flow = config_flow.ZimaOSConfigFlow()
+        flow.hass = hass
+        bad_res = await flow.async_step_user(
+            {"host": "192.168.1.100", "port": 80, "username": "admin", "password": "pw", "mac_address": "bad-mac"}
+        )
+        self.assertEqual(bad_res["errors"]["mac_address"], "invalid_mac")
+
+        opt_flow = flow.async_get_options_flow(entry)
+        opt_flow.config_entry = entry
+        bad_opt = await opt_flow.async_step_init({"scan_interval": 15, "enable_app_switches": True, "enable_disk_sensors": True, "mac_address": "123"})
+        self.assertEqual(bad_opt["errors"]["mac_address"], "invalid_mac")
+
+        # Diagnostics redacts mac_address & serial_number cleanly
+        diag = await diagnostics.async_get_config_entry_diagnostics(hass, entry)
+        self.assertEqual(diag["entry"]["mac_address"], "**REDACTED**")
+        self.assertEqual(diag["entry"]["password"], "**REDACTED**")
 
 
 if __name__ == "__main__":

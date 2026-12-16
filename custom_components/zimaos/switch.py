@@ -69,6 +69,11 @@ class ZimaOSAppSwitch(ZimaOSDeviceEntity, SwitchEntity):
         return {}
 
     @property
+    def available(self) -> bool:
+        """Return True while the app still exists on ZimaOS."""
+        return super().available and bool(self._app())
+
+    @property
     def name(self) -> str:
         app = self._app()
         return f"App: {app.get('title') or self._app_id}"
