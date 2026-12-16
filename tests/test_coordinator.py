@@ -371,6 +371,130 @@ class TestZimaOSCoordinatorAndHelpers(unittest.IsolatedAsyncioTestCase):
         self.assertIn("... (+2 more)", json_block)
         self.assertIn("***REDACTED***", json_block)
 
+    async def test_v2_storages_extensions_nvme_smart_and_device_hardware_specs(self) -> None:
+        hass = HomeAssistant()
+        entry = ConfigEntry(data={"host": "192.168.1.100"})
+        client = _StubClient()
+
+        async def util_ok() -> dict[str, Any]:
+            return {
+                "cpu": {"percent": 8.0, "num": 6, "model": "intel", "temperature": 45},
+                "mem": {
+                    "total": 16 * 1024**3,
+                    "used": 4 * 1024**3,
+                    "available": 12 * 1024**3,
+                    "usedPercent": 25.0,
+                },
+                "net": [{"name": "eth0", "bytesRecv": 2000, "bytesSent": 1000, "state": "up", "time": 200}],
+                "sys_disk": {"size": 500 * 1024**3, "used": 120 * 1024**3, "avail": 380 * 1024**3, "health": True},
+                "sys_usb": {},
+            }
+
+        async def storages_extensions() -> tuple[list[Any], list[Any], Any]:
+            return (
+                [
+                    {
+                        "name": "ZimaOS-HD",
+                        "path": "/media/ZimaOS-HD",
+                        "type": "SYSTEM",
+                        "extensions": {"health": True, "size": 500 * 1024**3, "used": 125 * 1024**3},
+                    },
+                    {
+                        "name": "Data-HDD",
+                        "path": "/media/Data-HDD",
+                        "type": "HDD",
+                        "extensions": {"health": True, "size": 2000 * 1024**3, "used": 0},
+                    },
+                ],
+                [],
+                None,
+            )
+
+        async def disks_nvme_and_hdd() -> list[Any]:
+            return [
+                {
+                    "name": "nvme0n1",
+                    "path": "/dev/nvme0n1",
+                    "model": "System",
+                    "vendor": "Crucial",
+                    "disk_type": "SSD",
+                    "disk_interface": "NVMe M.2",
+                    "fs_type": "Mixed",
+                    "size": 500 * 1024**3,
+                    "temperature": 42,
+                    "health": True,
+                    "power_on_hours": 1200,
+                    "percentage_used": 2,
+                },
+                {
+                    "name": "sda",
+                    "path": "/dev/sda",
+                    "model": "IronWolf 2TB",
+                    "vendor": "SEAGATE",
+                    "disk_type": "HDD",
+                    "fs_type": "BTRFS",
+                    "size": 2000 * 1024**3,
+                    "temperature": 35,
+                    "health": True,
+                    "power_on_hours": 3400,
+                    "percentage_used": 0,
+                },
+            ]
+
+        async def dev_full() -> dict[str, Any]:
+            return {
+                "arch": "amd64",
+                "device_model": "Nova-X1",
+                "device_name": "ZimaOS",
+                "os_version": "v1.8.1",
+                "cpu": {"cores": 6, "threads": 12, "frequency": "4.40", "model": "Intel Core i5-12400"},
+                "memory": {"type": "DDR5", "frequency": "4800 MT/s", "slots_used": "2"},
+                "gpu": ["Intel UHD 730"],
+            }
+
+        async def ota_polar() -> dict[str, Any]:
+            return {"current": {"version": "1.8.1", "code": "Polaris"}, "latest": {"version": "1.8.1"}}
+
+        async def empty_gpu() -> list[Any]:
+            return []
+
+        client.get_utilization = util_ok  # type: ignore[method-assign]
+        client.get_storages = storages_extensions  # type: ignore[method-assign]
+        client.get_disks = disks_nvme_and_hdd  # type: ignore[method-assign]
+        client.get_device_info = dev_full  # type: ignore[method-assign]
+        client.get_ota_info = ota_polar  # type: ignore[method-assign]
+        client.get_gpu_info = empty_gpu  # type: ignore[method-assign]
+
+        coord = ZimaOSCoordinator(hass, entry, client)
+        d = await coord._async_update_data()
+
+        vols = d["storage"]["volumes"]
+        self.assertEqual(len(vols), 2)
+        self.assertEqual(vols[0]["name"], "ZimaOS-HD")
+        self.assertEqual(vols[0]["used_gb"], 125.0)
+        self.assertEqual(vols[1]["name"], "Data-HDD")
+        self.assertEqual(vols[1]["used_pct"], 0.0)
+        self.assertEqual(vols[1]["free_gb"], 2000.0)
+        self.assertEqual(d["storage"]["summary"]["total_gb"], 2500.0)
+        self.assertEqual(d["storage"]["summary"]["used_gb"], 125.0)
+        self.assertEqual(d["storage"]["summary"]["used_pct"], 5.0)
+
+        nvme = d["storage"]["disks"][0]
+        self.assertEqual(nvme["disk_type"], "NVME")
+        self.assertEqual(nvme["model"], "Crucial NVMe M.2")
+        self.assertEqual(nvme["vendor"], "Crucial")
+        self.assertEqual(nvme["power_on_hours"], 1200)
+        self.assertEqual(nvme["percentage_used"], 2)
+
+        self.assertEqual(d["cpu"]["threads"], 12)
+        self.assertEqual(d["cpu"]["frequency_ghz"], "4.40")
+        self.assertEqual(d["memory"]["type"], "DDR5")
+        self.assertEqual(d["memory"]["frequency"], "4800 MT/s")
+        self.assertEqual(d["memory"]["slots_used"], 2)
+        self.assertEqual(d["system"]["os_codename"], "Polaris")
+        self.assertEqual(d["system"]["gpu_models"], ["Intel UHD 730"])
+        self.assertIsNone(d["gpu"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -71,12 +71,20 @@ class TestZimaOSApiClient(unittest.IsolatedAsyncioTestCase):
                 "password": "secret",
                 "access_token": "jwt.1.2",
                 "serial_number": "ZM999",
+                "device_code": "dev-code-001",
+                "uuid": "00000000-0000-0000-0000-000000000001",
+                "machine_id": "mid-999",
+                "hash": "abc123",
                 "nested": [{"mac": "aa:bb:cc:dd:ee:ff", "name": "sda"}],
             }
         )
         self.assertEqual(redacted["password"], "***REDACTED***")
         self.assertEqual(redacted["access_token"], "***REDACTED***")
         self.assertEqual(redacted["serial_number"], "***REDACTED***")
+        self.assertEqual(redacted["device_code"], "***REDACTED***")
+        self.assertEqual(redacted["uuid"], "***REDACTED***")
+        self.assertEqual(redacted["machine_id"], "***REDACTED***")
+        self.assertEqual(redacted["hash"], "***REDACTED***")
         self.assertEqual(redacted["nested"][0]["mac"], "***REDACTED***")
         self.assertEqual(redacted["nested"][0]["name"], "sda")
 
@@ -184,10 +192,12 @@ class TestZimaOSApiClient(unittest.IsolatedAsyncioTestCase):
 
     async def test_optional_endpoint_skip_and_deep_probe(self) -> None:
         hits: dict[str, int] = {}
+        seen_params: dict[str, Any] = {}
 
         def handler(method: str, url: str, kwargs: dict[str, Any]) -> _FakeResponse:
             path = url.split("192.168.1.100", 1)[1]
             hits[path] = hits.get(path, 0) + 1
+            seen_params[path] = kwargs.get("params")
             if path == "/v1/users/login":
                 return _FakeResponse({"success": 200, "data": {"access_token": "tok"}})
             if path == "/v2/zimaos/gpu":
@@ -205,6 +215,7 @@ class TestZimaOSApiClient(unittest.IsolatedAsyncioTestCase):
         # deep_probe forces fresh checks and redacts sensitive fields
         report = await client.deep_probe()
         self.assertEqual(hits.get("/v2/zimaos/gpu"), 2)
+        self.assertEqual(seen_params.get("/v2/share/list"), {"path": "/"})
         self.assertEqual(report["results"]["/v1/sys/version"]["data"]["password"], "***REDACTED***")
 
     async def test_v2_installer_ota_and_singular_disk_endpoints_and_fallbacks(self) -> None:

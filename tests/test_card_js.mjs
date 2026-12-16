@@ -228,7 +228,16 @@ const mockHass = {
         model: "ZimaCube Pro",
         arch: "amd64",
         os_version: "1.8.1",
+        os_codename: "Polaris",
         update_available: true,
+        cpu_model: "Intel Core i5-12400",
+        cpu_cores: 6,
+        cpu_threads: 12,
+        cpu_frequency_ghz: "4.40",
+        memory_type: "DDR5",
+        memory_frequency: "4800 MT/s",
+        memory_slots_used: 2,
+        gpu_models: ["Intel UHD 730"],
         base_url: "http://192.168.1.100",
         smb_shares_count: 2,
         smb_connections_count: 1,
@@ -246,7 +255,22 @@ const mockHass = {
         total_gb: 4000,
         free_gb: 2200,
         volumes: [{ id: "data", name: "ZimaOS-HD", mount_point: "/DATA", fs_type: "ext4", used_gb: 1800, total_gb: 4000, used_pct: 45.0, healthy: true }],
-        disks: [{ id: "sda", name: "sda", path: "/dev/sda", model: "WD Red 4TB", disk_type: "HDD", size_gb: 4000, temperature: 36, healthy: true }],
+        disks: [
+          {
+            id: "nvme0",
+            name: "nvme0n1",
+            path: "/dev/nvme0n1",
+            model: "Crucial NVMe M.2",
+            disk_type: "NVME",
+            disk_interface: "NVMe M.2",
+            size_gb: 500,
+            temperature: 42,
+            healthy: true,
+            power_on_hours: 1200,
+            percentage_used: 2,
+          },
+          { id: "sda", name: "sda", path: "/dev/sda", model: "WD Red 4TB", disk_type: "HDD", size_gb: 4000, temperature: 36, healthy: true, power_on_hours: 3400, percentage_used: 0 },
+        ],
         raids: [{ id: "md0", name: "md0", device: "/dev/md0", level: "RAID1", state: "clean", healthy: true, size_gb: 4000, raid_devices: 2, active_devices: 2 }],
         usb_disks: [],
       },
@@ -290,11 +314,17 @@ assert.ok(sr.getElementById("sec-system").innerHTML.includes('data-action="refre
 assert.ok(sr.getElementById("sec-system").innerHTML.includes('data-action="deep-probe"'));
 assert.ok(sr.getElementById("sec-system").innerHTML.includes('data-action="reboot"'));
 assert.ok(sr.getElementById("sec-system").innerHTML.includes('data-action="shutdown"'));
+assert.ok(sr.getElementById("sec-system").innerHTML.includes("1.8.1 (Polaris)"));
+assert.ok(sr.getElementById("sec-system").innerHTML.includes("Intel Core i5-12400 (4.40 GHz)"));
+assert.ok(sr.getElementById("sec-system").innerHTML.includes("DDR5 • 4800 MT/s • 2 Slot"));
+assert.ok(sr.getElementById("sec-system").innerHTML.includes("Intel UHD 730"));
 assert.ok(sr.getElementById("sec-resources").innerHTML.includes("28%"));
 assert.ok(!sr.getElementById("sec-resources").innerHTML.includes("Unknown"));
 assert.ok(sr.getElementById("sec-network").innerHTML.includes("85.20"));
 assert.ok(sr.getElementById("sec-bays").innerHTML.includes("sda"));
 assert.ok(sr.getElementById("sec-storage").innerHTML.includes("RAID1"));
+assert.ok(sr.getElementById("sec-storage").innerHTML.includes("1200 jam"));
+assert.ok(sr.getElementById("sec-storage").innerHTML.includes("Wear 2%"));
 
 // Material 3 Expressive v2.0.0 + Material Web anatomy checks
 const shadowStyle = sr.innerHTML;

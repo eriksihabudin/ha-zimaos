@@ -380,6 +380,31 @@ def normalize_disks(raw_disks: Any) -> list[dict[str, Any]]:
             disk_type = "SSD"
         elif disk_type == "SATA" and item.get("rota") is True:
             disk_type = "HDD"
+        disk_interface = str(item.get("disk_interface") or "").strip()
+        vendor = str(item.get("vendor") or "").strip()
+        fs_type = str(item.get("fs_type") or "").strip()
+        if (
+            "nvme" in disk_interface.lower()
+            or "/dev/nvme" in path.lower()
+            or name.lower().startswith("nvme")
+        ):
+            disk_type = "NVME"
+
+        raw_model = str(item.get("model") or "").strip()
+        if raw_model.lower() in ("", "system") and vendor:
+            model = f"{vendor} {disk_interface or disk_type}".strip()
+        else:
+            model = raw_model or name
+
+        power_on_hours = _to_int(item.get("power_on_hours"), 0) or None
+        pct_used_raw = item.get("percentage_used")
+        percentage_used = (
+            _to_int(pct_used_raw, -1)
+            if pct_used_raw is not None and pct_used_raw != ""
+            else None
+        )
+        if percentage_used is not None and percentage_used < 0:
+            percentage_used = None
 
         uid = slugify_id(str(item.get("serial") or path or name))
         disks.append(
@@ -387,15 +412,20 @@ def normalize_disks(raw_disks: Any) -> list[dict[str, Any]]:
                 "id": uid,
                 "name": name,
                 "path": path,
-                "model": str(item.get("model") or name).strip(),
+                "model": model,
+                "vendor": vendor,
                 "serial": str(item.get("serial") or "").strip(),
                 "disk_type": disk_type,
+                "disk_interface": disk_interface,
+                "fs_type": fs_type,
                 "size_bytes": size_bytes,
                 "size_gb": round(size_bytes / _BYTES_PER_GB, 1) if size_bytes > 0 else 0.0,
                 "temperature": temp,
                 "healthy": healthy,
                 "health_status": "Healthy" if healthy else "Unhealthy",
                 "need_format": bool(item.get("need_format", False)),
+                "power_on_hours": power_on_hours,
+                "percentage_used": percentage_used,
             }
         )
     return disks
@@ -484,15 +514,55 @@ def normalize_storages(
     for item in v2_list or []:
         if not isinstance(item, dict):
             continue
+        ext = item.get("extensions") if isinstance(item.get("extensions"), dict) else {}
         mount = str(item.get("mount_point") or item.get("path") or "")
         name = str(item.get("name") or item.get("label") or mount or "Storage")
         path = str(item.get("path") or mount)
         fs_type = str(item.get("fs_type") or item.get("type") or "")
-        total_b = _to_float(item.get("total_size") or item.get("size") or item.get("total") or item.get("capacity"))
-        used_b = _to_float(item.get("used_size") or item.get("used"))
-        free_b = _to_float(item.get("free_size") or item.get("avail") or item.get("available") or item.get("free"))
-        pct = _to_float(item.get("usage_percentage") or item.get("used_percent") or item.get("percent"))
-        healthy = _parse_disk_health(item.get("health", True))
+        total_b = _to_float(
+            _first_present(
+                item.get("total_size"),
+                item.get("size"),
+                item.get("total"),
+                item.get("capacity"),
+                ext.get("total_size"),
+                ext.get("size"),
+                ext.get("total"),
+                ext.get("capacity"),
+            )
+        )
+        used_b = _to_float(
+            _first_present(
+                item.get("used_size"),
+                item.get("used"),
+                ext.get("used_size"),
+                ext.get("used"),
+            )
+        )
+        free_b = _to_float(
+            _first_present(
+                item.get("free_size"),
+                item.get("avail"),
+                item.get("available"),
+                item.get("free"),
+                ext.get("free_size"),
+                ext.get("avail"),
+                ext.get("available"),
+                ext.get("free"),
+            )
+        )
+        pct = _to_float(
+            _first_present(
+                item.get("usage_percentage"),
+                item.get("used_percent"),
+                item.get("percent"),
+                ext.get("usage_percentage"),
+                ext.get("used_percent"),
+                ext.get("percent"),
+            )
+        )
+        health_raw = item["health"] if "health" in item else ext.get("health", True)
+        healthy = _parse_disk_health(health_raw)
         is_sys = bool(item.get("is_system", mount == "/"))
         if total_b <= 0 and used_b <= 0 and free_b <= 0:
             children = item.get("children")
@@ -1123,9 +1193,23 @@ class ZimaOSCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             dev_cores = _to_int(dev_cpu.get("cores") or dev_cpu.get("threads"), 0)
             if dev_cores > 0:
                 util["cpu"]["cores"] = dev_cores
+        util["cpu"]["threads"] = _to_int(dev_cpu.get("threads"), 0) or None
+        util["cpu"]["frequency_ghz"] = str(dev_cpu.get("frequency") or "").strip() or None
+
+        dev_mem = device.get("memory") if isinstance(device.get("memory"), dict) else {}
+        util["memory"]["type"] = str(dev_mem.get("type") or "").strip() or None
+        util["memory"]["frequency"] = str(dev_mem.get("frequency") or "").strip() or None
+        util["memory"]["slots_used"] = _to_int(dev_mem.get("slots_used"), 0) or None
 
         ota_cur = ota.get("current", {}) if isinstance(ota, dict) else {}
         ota_lat = ota.get("latest", {}) if isinstance(ota, dict) else {}
+        os_codename = str(ota_cur.get("code") or "").strip() or None
+        raw_dev_gpus = device.get("gpu")
+        gpu_models = (
+            [str(g).strip() for g in raw_dev_gpus if isinstance(g, str) and g.strip()]
+            if isinstance(raw_dev_gpus, list)
+            else []
+        )
 
         os_version = (
             _clean_version(ota_cur.get("version"))
@@ -1188,6 +1272,8 @@ class ZimaOSCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 "arch": arch,
                 "os_version": os_version or "Unknown",
                 "latest_version": latest_version or os_version or "Unknown",
+                "os_codename": os_codename,
+                "gpu_models": gpu_models,
                 "update_available": update_available,
                 "kernel_version": str(device.get("kernel_version") or ""),
                 "serial_number": str(device.get("serial_number") or ""),

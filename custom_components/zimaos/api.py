@@ -39,6 +39,10 @@ _SENSITIVE_KEYS = {
     "serial_num",
     "serial_number",
     "mac",
+    "device_code",
+    "uuid",
+    "machine_id",
+    "hash",
 }
 
 
@@ -755,7 +759,7 @@ class ZimaOSClient:
             ("/v2/zimaos/ups/devices", None),
             ("/v2/virt_management/domain", None),
             ("/v2/mod_management/modules", None),
-            ("/v2/share/list", None),
+            ("/v2/share/list", {"path": "/"}),
             ("/v1/users/status", None),
             ("/v1/sys/hardware", None),
             ("/v1/sys/utilization", None),

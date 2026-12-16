@@ -1,5 +1,5 @@
 /**
- * ZimaOS Command Center Card & Visual Editor (v2.1.0)
+ * ZimaOS Command Center Card & Visual Editor (v2.1.1)
  * Complete Material Design 3 Expressive (m3.material.io) &
  * Material Web (material-components/material-web) ground-up architecture:
  * - Authentic M3 Neutral Surface Container hierarchy & Expressive color roles
@@ -15,7 +15,7 @@
 const DOMAIN = "zimaos";
 const CARD_TAG = "zimaos-card";
 const EDITOR_TAG = "zimaos-card-editor";
-const CARD_VERSION = "2.1.0";
+const CARD_VERSION = "2.1.1";
 
 const DEFAULT_CONFIG = {
   type: `custom:${CARD_TAG}`,
@@ -2091,7 +2091,7 @@ class ZimaOSCard extends HTMLElement {
           <div>
             <strong>${_esc(selected.model || selected.name)}</strong>
             <div style="font-size:11px;margin-top:2px;opacity:0.92">
-              Path: ${_esc(selected.path || "-")} • Tipe: ${_esc(selected.disk_type || "-")} • Kapasitas: ${_esc(_fmtGb(selected.size_gb))}
+              Path: ${_esc(selected.path || "-")} • Tipe: ${_esc(selected.disk_type || "-")} • Kapasitas: ${_esc(_fmtGb(selected.size_gb))}${selected.power_on_hours ? ` • Nyala ${selected.power_on_hours} jam` : ""}${selected.percentage_used !== null && selected.percentage_used !== undefined && ["NVME", "SSD"].includes(String(selected.disk_type || "").toUpperCase()) ? ` • Wear ${selected.percentage_used}%` : ""}
             </div>
           </div>
           <div style="display:flex;align-items:center;gap:6px">
@@ -2310,7 +2310,7 @@ class ZimaOSCard extends HTMLElement {
                 )}
                 <div>
                   <strong>${_esc(d.model || d.name)}</strong>
-                  <div class="kv-sub">${_esc(d.path)} • ${_esc(d.disk_type)} • ${_esc(_fmtGb(d.size_gb))}</div>
+                  <div class="kv-sub">${_esc(d.path)} • ${_esc(d.disk_interface || d.disk_type)} • ${_esc(_fmtGb(d.size_gb))}${d.power_on_hours ? ` • ${d.power_on_hours} jam` : ""}${d.percentage_used !== null && d.percentage_used !== undefined && ["NVME", "SSD"].includes(String(d.disk_type || "").toUpperCase()) ? ` • Wear ${d.percentage_used}%` : ""}</div>
                 </div>
               </div>
               <div style="display:flex;align-items:center;gap:6px;flex-shrink:0">
@@ -2369,8 +2369,22 @@ class ZimaOSCard extends HTMLElement {
       ["Hostname", infoAttrs.hostname || "-"],
       ["Model Hardware", infoAttrs.model || "-"],
       ["Arsitektur", infoAttrs.arch || "-"],
-      ["Versi ZimaOS", infoAttrs.os_version || "-"],
+      ["Versi ZimaOS", `${infoAttrs.os_version || "-"}${infoAttrs.os_codename ? ` (${infoAttrs.os_codename})` : ""}`],
     ];
+    if (infoAttrs.cpu_model) {
+      hostRows.push(["Prosesor", `${infoAttrs.cpu_model}${infoAttrs.cpu_frequency_ghz ? ` (${infoAttrs.cpu_frequency_ghz} GHz)` : ""}`]);
+    }
+    if (infoAttrs.memory_type || infoAttrs.memory_frequency) {
+      const memParts = [
+        infoAttrs.memory_type,
+        infoAttrs.memory_frequency,
+        infoAttrs.memory_slots_used ? `${infoAttrs.memory_slots_used} Slot` : "",
+      ].filter(Boolean);
+      hostRows.push(["Memori RAM", memParts.join(" • ")]);
+    }
+    if (Array.isArray(infoAttrs.gpu_models) && infoAttrs.gpu_models.length) {
+      hostRows.push(["Grafis (GPU)", infoAttrs.gpu_models.join(", ")]);
+    }
     if (infoAttrs.kernel_version) hostRows.push(["Kernel Linux", infoAttrs.kernel_version]);
     if (infoAttrs.smb_shares_count !== undefined) {
       hostRows.push(["Samba Shares / Koneksi", `${infoAttrs.smb_shares_count} Share / ${infoAttrs.smb_connections_count || 0} Aktif`]);

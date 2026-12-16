@@ -138,6 +138,8 @@ class ZimaOSCpuUsageSensor(ZimaOSDeviceEntity, SensorEntity):
         return {
             "entity_role": "cpu_usage",
             "cores": cpu.get("cores"),
+            "threads": cpu.get("threads"),
+            "frequency_ghz": cpu.get("frequency_ghz"),
             "model": cpu.get("model"),
             "temperature": cpu.get("temperature"),
         }
@@ -186,6 +188,9 @@ class ZimaOSMemoryUsageSensor(ZimaOSDeviceEntity, SensorEntity):
             "used_gb": mem.get("used_gb"),
             "total_gb": mem.get("total_gb"),
             "available_gb": mem.get("available_gb"),
+            "type": mem.get("type"),
+            "frequency": mem.get("frequency"),
+            "slots_used": mem.get("slots_used"),
         }
 
 
@@ -235,10 +240,14 @@ class ZimaOSStorageUsageSensor(ZimaOSDeviceEntity, SensorEntity):
                     "name": d.get("name"),
                     "path": d.get("path"),
                     "model": d.get("model"),
+                    "vendor": d.get("vendor"),
                     "disk_type": d.get("disk_type"),
+                    "disk_interface": d.get("disk_interface"),
                     "size_gb": d.get("size_gb"),
                     "temperature": d.get("temperature"),
                     "healthy": d.get("healthy"),
+                    "power_on_hours": d.get("power_on_hours"),
+                    "percentage_used": d.get("percentage_used"),
                 }
                 for d in st.get("disks", [])[:24]
             ],
@@ -498,6 +507,8 @@ class ZimaOSSystemInfoSensor(ZimaOSDeviceEntity, SensorEntity):
     def extra_state_attributes(self) -> dict[str, Any]:
         data = self.coordinator.data or {}
         sys_info = data.get("system", {})
+        cpu = data.get("cpu", {})
+        mem = data.get("memory", {})
         smb = data.get("smb", {})
         return {
             "entity_role": "system_info",
@@ -507,8 +518,17 @@ class ZimaOSSystemInfoSensor(ZimaOSDeviceEntity, SensorEntity):
             "arch": sys_info.get("arch"),
             "os_version": sys_info.get("os_version"),
             "latest_version": sys_info.get("latest_version"),
+            "os_codename": sys_info.get("os_codename"),
             "update_available": sys_info.get("update_available"),
             "kernel_version": sys_info.get("kernel_version"),
+            "cpu_model": cpu.get("model"),
+            "cpu_cores": cpu.get("cores"),
+            "cpu_threads": cpu.get("threads"),
+            "cpu_frequency_ghz": cpu.get("frequency_ghz"),
+            "memory_type": mem.get("type"),
+            "memory_frequency": mem.get("frequency"),
+            "memory_slots_used": mem.get("slots_used"),
+            "gpu_models": sys_info.get("gpu_models"),
             "base_url": data.get("base_url"),
             "smb_shares_count": len(smb.get("shares", [])),
             "smb_connections_count": len(smb.get("connections", [])),
@@ -694,10 +714,15 @@ class ZimaOSDiskHealthSensor(ZimaOSDeviceEntity, SensorEntity):
             "disk_id": self._disk_id,
             "path": disk.get("path"),
             "model": disk.get("model"),
+            "vendor": disk.get("vendor"),
             "disk_type": disk.get("disk_type"),
+            "disk_interface": disk.get("disk_interface"),
+            "fs_type": disk.get("fs_type"),
             "size_gb": disk.get("size_gb"),
             "temperature": disk.get("temperature"),
             "healthy": disk.get("healthy"),
+            "power_on_hours": disk.get("power_on_hours"),
+            "percentage_used": disk.get("percentage_used"),
         }
 
 
