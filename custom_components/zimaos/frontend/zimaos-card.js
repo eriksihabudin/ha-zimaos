@@ -15,7 +15,7 @@
 const DOMAIN = "zimaos";
 const CARD_TAG = "zimaos-card";
 const EDITOR_TAG = "zimaos-card-editor";
-const CARD_VERSION = "2.0.0";
+const CARD_VERSION = "2.0.1";
 
 const DEFAULT_CONFIG = {
   type: `custom:${CARD_TAG}`,
@@ -346,17 +346,27 @@ function _tabIconSvg(tabId) {
 }
 
 function _nasSvg(online) {
-  const cookieFill = online ? "var(--md-sys-color-primary-filled)" : "var(--md-sys-color-error)";
+  const gradId = online ? "zmHeroCookieGradOn" : "zmHeroCookieGradOff";
+  const cStart = online ? "var(--md-sys-color-primary-filled)" : "var(--md-sys-color-error)";
+  const cEnd = online ? "var(--md-sys-color-tertiary)" : "var(--md-sys-color-error)";
   const glyphStroke = "var(--md-sys-color-on-primary)";
   const statusDot = online ? "var(--md-sys-color-secondary)" : "var(--md-sys-color-error)";
   return `
     <svg class="nas-badge" viewBox="0 0 62 62" aria-hidden="true">
+      <defs>
+        <linearGradient id="${gradId}" x1="10%" y1="5%" x2="90%" y2="95%">
+          <stop offset="0%" stop-color="${cStart}" />
+          <stop offset="100%" stop-color="${cEnd}" />
+        </linearGradient>
+      </defs>
       <g class="nas-cookie-bg">
-        <path d="${_SHAPE_CACHE.cookie12_62}" fill="${cookieFill}" />
+        <path d="${_SHAPE_CACHE.cookie12_62}" fill="url(#${gradId})" />
+        <path d="${_SHAPE_CACHE.cookie12_62}" fill="none" stroke="rgba(255,255,255,0.28)" stroke-width="1.2" />
       </g>
       <path d="M23 22 H39 L23 40 H39" fill="none" stroke="${glyphStroke}" stroke-width="4.1" stroke-linecap="round" stroke-linejoin="round"/>
       <circle cx="50" cy="12" r="6" fill="var(--md-sys-color-primary-container)" />
-      <circle cx="50" cy="12" r="3.8" fill="${statusDot}" />
+      <circle cx="50" cy="12" r="3.9" fill="${statusDot}" />
+      <circle cx="48.8" cy="10.8" r="1.1" fill="rgba(255,255,255,0.5)" />
     </svg>
   `;
 }

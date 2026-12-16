@@ -1,7 +1,11 @@
+<p align="center">
+  <img src="custom_components/zimaos/brand/icon.png" alt="ZimaOS Material Design 3 Expressive App Icon" width="112" />
+</p>
+
 # ZimaOS untuk Home Assistant
 
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg?style=for-the-badge)](https://github.com/hacs/integration)
-[![Version](https://img.shields.io/badge/Version-2.0.0-2ea44f.svg?style=for-the-badge)](https://github.com/eriksihabudin/ha-zimaos)
+[![Version](https://img.shields.io/badge/Version-2.0.1-2ea44f.svg?style=for-the-badge)](https://github.com/eriksihabudin/ha-zimaos)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=for-the-badge)](LICENSE)
 
 Integrasi **100% lokal** (*local polling*) untuk NAS **ZimaOS** (ZimaCube, ZimaBoard, ZimaBlade, maupun server x86_64/ARM berbasis ZimaOS/CasaOS) ke Home Assistant melalui REST API lokal (`/v1` & `/v2`).
@@ -34,7 +38,7 @@ Integrasi **100% lokal** (*local polling*) untuk NAS **ZimaOS** (ZimaCube, ZimaB
 
 ---
 
-## 🧩 Struktur & Kategori Entitas Home Assistant (`v2.0.0`)
+## 🧩 Struktur & Kategori Entitas Home Assistant (`v2.0.1`)
 
 Entitas yang opsional (seperti suhu CPU jika hardware tidak melaporkannya, GPU, UPS, RAID, ZVM Virtual Machine, atau SMB) **hanya dibuat otomatis bila endpoint/hardware tersedia** agar dashboard bersih tanpa entitas `Unknown`.
 
@@ -80,9 +84,9 @@ Integrasi ini otomatis mendaftarkan Lovelace Custom Card interaktif & **Visual E
 ### Cara Memasang Card
 1. Setelah install/update dan restart Home Assistant, lakukan **Hard Refresh (`Ctrl+Shift+R`)** pada browser atau bersihkan cache Companion App.
 2. Buka Dashboard → **Edit Dashboard** → **+ Add Card** → cari **`ZimaOS Command Center Card`**.
-3. *(Khusus mode Dashboard YAML manual strict)*: tambahkan resource `/zimaos/zimaos-card.js?v=2.0.0` dengan tipe `module`.
+3. *(Khusus mode Dashboard YAML manual strict)*: tambahkan resource `/zimaos/zimaos-card.js?v=2.0.1` dengan tipe `module`.
 
-### Fitur Utama Card (`v2.0.0` — Material Design 3 Expressive & Material Web)
+### Fitur Utama Card (`v2.0.1` — Material Design 3 Expressive & Material Web)
 - **Material 3 Surface Hierarchy & Token Material Web:** Menggunakan sistem peran warna netral *Surface Container* bertingkat (`surface-container-lowest` hingga `highest`), warna aksen kontainer ekspresif (`primary`/`secondary`/`tertiary`), token komponen `@material/web`, *focus ring* aksesibilitas, serta *hold-ripple* interaktif.
 - **Editorial Hero Banner & M3 Navigation Bar:** Kartu hero bertingkat dengan status *eyebrow pill*, emblem NAS *12-lobed scalloped cookie*, banner update *soft-burst*, serta bilah **Material 3 Navigation Bar** dengan indikator pill memantul (*spring physics*).
 - **Asymmetric Compute Bento & Wavy Progress Indicators:** Tata letak bento asimetris menampilkan **Wavy Circular Progress Ring** pada CPU, **Wavy & Flat Linear Progress** berjeda dengan *stop dot* pada Memori & Storage, serta aliran sinusoidal jaringan dua arah + grafik sparkline.
