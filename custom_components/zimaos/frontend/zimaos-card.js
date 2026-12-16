@@ -10,7 +10,7 @@
 const DOMAIN = "zimaos";
 const CARD_TAG = "zimaos-card";
 const EDITOR_TAG = "zimaos-card-editor";
-const CARD_VERSION = "1.0.1";
+const CARD_VERSION = "1.0.2";
 
 const DEFAULT_CONFIG = {
   type: `custom:${CARD_TAG}`,
@@ -1047,7 +1047,7 @@ class ZimaOSCard extends HTMLElement {
     const uptimeStr = data.uptime ? _fmtDuration(data.uptime.state) : null;
     const arch = infoAttrs.arch || "";
 
-    const fp = `${title}|${online}|${osVer}|${hasUpdate}|${uptimeStr}|${arch}|${this._spinning}|${this._rebootPending}|${this._shutdownPending}`;
+    const fp = `${title}|${online}|${osVer}|${hasUpdate}|${uptimeStr}|${arch}`;
     this._setSectionHtml("sec-header", "header", fp, () => `
       <div class="hdr">
         <div class="hdr-left">
@@ -1066,15 +1066,6 @@ class ZimaOSCard extends HTMLElement {
           <span class="pill ${online ? "online" : "offline"}">
             <span class="dot"></span>${online ? "Online" : "Offline"}
           </span>
-          <button class="pill-btn ${this._spinning ? "spinning" : ""}" data-action="refresh" title="Segarkan Data">
-            <span class="spin-ico">${_uiIconSvg("refresh")}</span>
-          </button>
-          <button class="pill-btn ${this._rebootPending ? "danger-confirm" : ""}" data-action="reboot">
-            ${this._rebootPending ? "Yakin Reboot?" : `${_uiIconSvg("restart")} Reboot`}
-          </button>
-          <button class="pill-btn ${this._shutdownPending ? "danger-confirm" : ""}" data-action="shutdown">
-            ${this._shutdownPending ? "Yakin Matikan?" : `${_uiIconSvg("power")} Matikan`}
-          </button>
         </div>
       </div>
     `);
@@ -1489,7 +1480,7 @@ class ZimaOSCard extends HTMLElement {
     const vms = Array.isArray(infoAttrs.vms) ? infoAttrs.vms : [];
     const services = Array.isArray(infoAttrs.services) ? infoAttrs.services : [];
 
-    const fp = `${JSON.stringify(infoAttrs)}|${this._rebootPending}|${this._shutdownPending}`;
+    const fp = `${JSON.stringify(infoAttrs)}|${this._spinning}|${this._rebootPending}|${this._shutdownPending}`;
     this._setSectionHtml("sec-system", "systemTab", fp, () => `
       <div class="group-card">
         <div class="section-title">
@@ -1550,6 +1541,9 @@ class ZimaOSCard extends HTMLElement {
       <div class="group-card">
         <div class="section-title"><span>Kontrol Daya & Diagnostik</span></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="pill-btn ${this._spinning ? "spinning" : ""}" data-action="refresh">
+            <span class="spin-ico">${_uiIconSvg("refresh")}</span> Segarkan Data
+          </button>
           <button class="pill-btn" data-action="deep-probe">${_uiIconSvg("probe")} Deep API Probe</button>
           <button class="pill-btn ${this._rebootPending ? "danger-confirm" : ""}" data-action="reboot">
             ${this._rebootPending ? "Konfirmasi Reboot!" : `${_uiIconSvg("restart")} Reboot NAS`}
@@ -1619,10 +1613,10 @@ class ZimaOSCard extends HTMLElement {
 
     if (action === "refresh") {
       this._spinning = true;
-      this._renderHeader(data);
+      this._renderSystemTab(data);
       setTimeout(() => {
         this._spinning = false;
-        this._renderHeader(this._discovered || data);
+        this._renderSystemTab(this._discovered || data);
       }, 900);
       if (data.refreshButton) {
         this._callService("button", "press", { entity_id: data.refreshButton.entity_id });

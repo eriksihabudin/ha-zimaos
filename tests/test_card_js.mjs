@@ -164,6 +164,7 @@ const mockHass = {
     "sensor.z_apps_up": { entity_id: "sensor.z_apps_up", platform: "zimaos", device_id: "dev1" },
     "switch.z_app_immich": { entity_id: "switch.z_app_immich", platform: "zimaos", device_id: "dev1" },
     "switch.z_usb_auto": { entity_id: "switch.z_usb_auto", platform: "zimaos", device_id: "dev1" },
+    "button.z_refresh": { entity_id: "button.z_refresh", platform: "zimaos", device_id: "dev1" },
     "button.z_reboot": { entity_id: "button.z_reboot", platform: "zimaos", device_id: "dev1" },
     "button.z_shutdown": { entity_id: "button.z_shutdown", platform: "zimaos", device_id: "dev1" },
   },
@@ -220,6 +221,7 @@ const mockHass = {
     "sensor.z_apps_up": { entity_id: "sensor.z_apps_up", state: "1", attributes: { entity_role: "apps_upgradable" } },
     "switch.z_app_immich": { entity_id: "switch.z_app_immich", state: "on", attributes: { entity_role: "app_switch", app_id: "immich" } },
     "switch.z_usb_auto": { entity_id: "switch.z_usb_auto", state: "on", attributes: { entity_role: "usb_auto_mount" } },
+    "button.z_refresh": { entity_id: "button.z_refresh", state: "unknown", attributes: { entity_role: "refresh" } },
     "button.z_reboot": { entity_id: "button.z_reboot", state: "unknown", attributes: { entity_role: "reboot" } },
     "button.z_shutdown": { entity_id: "button.z_shutdown", state: "unknown", attributes: { entity_role: "shutdown" } },
   },
@@ -232,6 +234,13 @@ card.hass = mockHass;
 const sr = card.shadowRoot;
 assert.ok(sr.getElementById("sec-header").innerHTML.includes("ZimaNAS"));
 assert.ok(sr.getElementById("sec-header").innerHTML.includes("Update Tersedia"));
+assert.ok(!sr.getElementById("sec-header").innerHTML.includes('data-action="reboot"'));
+assert.ok(!sr.getElementById("sec-header").innerHTML.includes('data-action="shutdown"'));
+assert.ok(!sr.getElementById("sec-header").innerHTML.includes('data-action="refresh"'));
+assert.ok(sr.getElementById("sec-system").innerHTML.includes('data-action="refresh"'));
+assert.ok(sr.getElementById("sec-system").innerHTML.includes('data-action="deep-probe"'));
+assert.ok(sr.getElementById("sec-system").innerHTML.includes('data-action="reboot"'));
+assert.ok(sr.getElementById("sec-system").innerHTML.includes('data-action="shutdown"'));
 assert.ok(sr.getElementById("sec-resources").innerHTML.includes("28%"));
 assert.ok(!sr.getElementById("sec-resources").innerHTML.includes("Unknown"));
 assert.ok(sr.getElementById("sec-network").innerHTML.includes("85.20"));
@@ -289,11 +298,17 @@ assert.equal(card._shutdownPending, true);
 card._handleClick({ target: { closest: () => shutBtn } });
 assert.equal(serviceCalls.pop().data.entity_id, "button.z_shutdown");
 
-// Deep probe action
+// Deep probe & refresh actions (in System tab)
 card._handleClick({ target: { closest: () => ({ dataset: { action: "deep-probe" } }) } });
 const probeCall = serviceCalls.pop();
 assert.equal(probeCall.domain, "zimaos");
 assert.equal(probeCall.service, "deep_probe");
+
+card._handleClick({ target: { closest: () => ({ dataset: { action: "refresh" } }) } });
+const refCall = serviceCalls.pop();
+assert.equal(refCall.domain, "button");
+assert.equal(refCall.service, "press");
+assert.equal(refCall.data.entity_id, "button.z_refresh");
 
 card.disconnectedCallback();
 console.log("ALL ZIMAOS CARD JS TESTS PASSED");
