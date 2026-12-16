@@ -1,0 +1,104 @@
+start_app:
+  name: Start ZimaOS app
+  description: Start a Docker Compose application or container on ZimaOS.
+  fields:
+    entry_id:
+      name: Config entry ID
+      description: Optional ZimaOS integration entry ID when multiple NAS hosts exist.
+      required: false
+      selector:
+        text:
+    app_id:
+      name: App ID
+      description: Compose project ID or app name (e.g. plex, immich, homeassistant).
+      required: true
+      example: "immich"
+      selector:
+        text:
+
+stop_app:
+  name: Stop ZimaOS app
+  description: Stop a running Docker Compose application or container on ZimaOS.
+  fields:
+    entry_id:
+      name: Config entry ID
+      description: Optional ZimaOS integration entry ID.
+      required: false
+      selector:
+        text:
+    app_id:
+      name: App ID
+      description: Compose project ID or app name to stop.
+      required: true
+      example: "immich"
+      selector:
+        text:
+
+restart_app:
+  name: Restart ZimaOS app
+  description: Restart a Docker Compose application or container on ZimaOS.
+  fields:
+    entry_id:
+      name: Config entry ID
+      description: Optional ZimaOS integration entry ID.
+      required: false
+      selector:
+        text:
+    app_id:
+      name: App ID
+      description: Compose project ID or app name to restart.
+      required: true
+      example: "immich"
+      selector:
+        text:
+
+update_app:
+  name: Update ZimaOS app
+  description: Pull updated container images and recreate a ZimaOS compose app.
+  fields:
+    entry_id:
+      name: Config entry ID
+      description: Optional ZimaOS integration entry ID.
+      required: false
+      selector:
+        text:
+    app_id:
+      name: App ID
+      description: Compose project ID or app name to update.
+      required: true
+      example: "immich"
+      selector:
+        text:
+
+reboot:
+  name: Reboot ZimaOS
+  description: Trigger a system reboot on the ZimaOS NAS.
+  fields:
+    entry_id:
+      name: Config entry ID
+      description: Optional ZimaOS integration entry ID.
+      required: false
+      selector:
+        text:
+
+shutdown:
+  name: Shutdown ZimaOS
+  description: Trigger a graceful system shutdown on the ZimaOS NAS.
+  fields:
+    entry_id:
+      name: Config entry ID
+      description: Optional ZimaOS integration entry ID.
+      required: false
+      selector:
+        text:
+
+deep_probe:
+  name: Run deep API probe
+  description: Probe ZimaOS v1 and v2 read-only endpoints and send redacted diagnostics as a notification.
+  fields:
+    entry_id:
+      name: Config entry ID
+      description: Optional ZimaOS integration entry ID.
+      required: false
+      selector:
+        text:

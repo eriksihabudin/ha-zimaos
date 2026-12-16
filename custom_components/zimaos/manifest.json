@@ -1,0 +1,12 @@
+{
+  "domain": "zimaos",
+  "name": "ZimaOS",
+  "codeowners": ["@eriksihabudin"],
+  "config_flow": true,
+  "dependencies": ["frontend", "http", "lovelace"],
+  "documentation": "https://github.com/eriksihabudin/ha-zimaos",
+  "iot_class": "local_polling",
+  "issue_tracker": "https://github.com/eriksihabudin/ha-zimaos/issues",
+  "requirements": [],
+  "version": "1.0.0"
+}

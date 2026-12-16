@@ -1,0 +1,182 @@
+"""Unit tests for ZimaOS entities, services, config flow, and diagnostics."""
+from __future__ import annotations
+
+import unittest
+from typing import Any
+
+from tests.ha_stubs import install_ha_stubs
+
+install_ha_stubs()
+
+from homeassistant.config_entries import ConfigEntry  # noqa: E402
+from homeassistant.core import HomeAssistant  # noqa: E402
+
+from custom_components.zimaos import (  # noqa: E402
+    async_setup,
+    async_setup_entry,
+    async_unload_entry,
+    binary_sensor,
+    button,
+    config_flow,
+    diagnostics,
+    sensor,
+    switch,
+)
+from custom_components.zimaos.const import DOMAIN  # noqa: E402
+from custom_components.zimaos.coordinator import ZimaOSCoordinator  # noqa: E402
+from tests.test_coordinator import _StubClient  # noqa: E402
+
+
+class TestZimaOSEntitiesAndFlow(unittest.IsolatedAsyncioTestCase):
+    async def test_platforms_and_dynamic_entity_discovery(self) -> None:
+        hass = HomeAssistant()
+        entry = ConfigEntry(
+            entry_id="zima_e1",
+            domain=DOMAIN,
+            data={"host": "192.168.1.100", "username": "admin", "password": "secret"},
+        )
+        client = _StubClient()
+        coord = ZimaOSCoordinator(hass, entry, client)
+        await coord.async_config_entry_first_refresh()
+        entry.runtime_data = coord
+
+        sensors: list[Any] = []
+        bins: list[Any] = []
+        switches: list[Any] = []
+        buttons: list[Any] = []
+        await sensor.async_setup_entry(hass, entry, lambda items: sensors.extend(items))
+        await binary_sensor.async_setup_entry(hass, entry, lambda items: bins.extend(items))
+        await switch.async_setup_entry(hass, entry, lambda items: switches.extend(items))
+        await button.async_setup_entry(hass, entry, lambda items: buttons.extend(items))
+
+        by_uid = {e._attr_unique_id: e for e in (*sensors, *bins, *switches, *buttons)}
+        self.assertIn("zima_e1_cpu_usage", by_uid)
+        self.assertIn("zima_e1_cpu_temperature", by_uid)
+        self.assertIn("zima_e1_gpu_usage", by_uid)
+        self.assertIn("zima_e1_ups_battery", by_uid)
+        self.assertIn("zima_e1_vms_running", by_uid)
+        self.assertIn("zima_e1_raid_dev_md0", by_uid)
+        self.assertIn("zima_e1_raid_problem", by_uid)
+        self.assertIn("zima_e1_app_immich", by_uid)
+        self.assertIn("zima_e1_usb_auto_mount", by_uid)
+        self.assertIn("zima_e1_shutdown_button", by_uid)
+
+        # Verify dynamic discovery of newly installed app on refresh
+        client.apps_extra.append(
+            {"name": "syncthing", "store_app_id": "syncthing", "title": {"en_us": "Syncthing"}, "status": "running", "app_type": "v2app"}
+        )
+        await coord.async_request_refresh()
+        self.assertTrue(any(s._attr_unique_id == "zima_e1_app_syncthing" for s in switches))
+
+        # Test app switch toggle
+        immich_sw = by_uid["zima_e1_app_immich"]
+        self.assertTrue(immich_sw.is_on)
+        await immich_sw.async_turn_off()
+        self.assertIn("app:immich:stop:v2app", client.calls)
+
+        # Verify diagnostics redacts sensitive credentials
+        diag = await diagnostics.async_get_config_entry_diagnostics(hass, entry)
+        self.assertEqual(diag["entry"]["password"], "**REDACTED**")
+        self.assertEqual(diag["entry"]["username"], "**REDACTED**")
+
+    async def test_optional_entities_hidden_when_absent(self) -> None:
+        hass = HomeAssistant()
+        entry = ConfigEntry(entry_id="zima_min", domain=DOMAIN, data={"host": "192.168.1.100"})
+        client = _StubClient()
+
+        async def util_no_temp() -> dict[str, Any]:
+            return {"cpu": {"percent": 10.0, "num": 2, "temperature": 0}, "mem": {"usedPercent": 30.0}, "net": []}
+
+        async def empty_list(*args: Any, **kwargs: Any) -> list[Any]:
+            return []
+
+        async def none_val(*args: Any, **kwargs: Any) -> Any:
+            return None
+
+        async def empty_dict(*args: Any, **kwargs: Any) -> dict[str, Any]:
+            return {}
+
+        client.get_utilization = util_no_temp  # type: ignore[method-assign]
+        client.get_disks = empty_list  # type: ignore[method-assign]
+        client.get_raid = none_val  # type: ignore[method-assign]
+        client.get_gpu_info = none_val  # type: ignore[method-assign]
+        client.get_ups_info = empty_dict  # type: ignore[method-assign]
+        client.get_vms = empty_list  # type: ignore[method-assign]
+        client.get_smb_info = empty_dict  # type: ignore[method-assign]
+
+        coord = ZimaOSCoordinator(hass, entry, client)
+        await coord.async_config_entry_first_refresh()
+        entry.runtime_data = coord
+
+        sensors: list[Any] = []
+        bins: list[Any] = []
+        await sensor.async_setup_entry(hass, entry, lambda items: sensors.extend(items))
+        await binary_sensor.async_setup_entry(hass, entry, lambda items: bins.extend(items))
+
+        uids = {e._attr_unique_id for e in (*sensors, *bins)}
+        self.assertNotIn("zima_min_cpu_temperature", uids)
+        self.assertNotIn("zima_min_gpu_usage", uids)
+        self.assertNotIn("zima_min_ups_battery", uids)
+        self.assertNotIn("zima_min_vms_running", uids)
+        self.assertNotIn("zima_min_raid_problem", uids)
+        self.assertNotIn("zima_min_smb_shares", uids)
+
+    async def test_setup_services_unload_and_flows(self) -> None:
+        hass = HomeAssistant()
+        entry = ConfigEntry(
+            entry_id="zima_svc",
+            domain=DOMAIN,
+            data={"host": "192.168.1.100", "port": 80, "username": "admin", "password": "pw"},
+        )
+        hass.config_entries.entries.append(entry)
+
+        orig_client_cls = __import__("custom_components.zimaos", fromlist=["ZimaOSClient"]).ZimaOSClient
+        stub_client = _StubClient()
+
+        import custom_components.zimaos as init_mod
+
+        init_mod.ZimaOSClient = lambda **kwargs: stub_client  # type: ignore[assignment]
+        try:
+            self.assertTrue(await async_setup(hass, {}))
+            self.assertTrue(await async_setup_entry(hass, entry))
+            self.assertTrue(hass.services.has_service(DOMAIN, "restart_app"))
+            await hass.services.async_call(DOMAIN, "restart_app", {"app_id": "immich"})
+            self.assertIn("app:immich:restart:v2app", stub_client.calls)
+
+            await hass.services.async_call(DOMAIN, "update_app", {"app_id": "plex"})
+            self.assertIn("update:plex", stub_client.calls)
+
+            await hass.services.async_call(DOMAIN, "reboot", {})
+            self.assertIn("reboot", stub_client.calls)
+
+            # Last entry unload removes services
+            entry.runtime_data = None
+            self.assertTrue(await async_unload_entry(hass, entry))
+            self.assertFalse(hass.services.has_service(DOMAIN, "restart_app"))
+        finally:
+            init_mod.ZimaOSClient = orig_client_cls  # type: ignore[assignment]
+
+        # Test ConfigFlow & OptionsFlow
+        orig_val = config_flow._validate_connection
+
+        async def fake_val(h: Any, d: dict[str, Any]) -> dict[str, Any]:
+            return {"model": "ZimaCube", "hostname": "ZimaNAS", "serial_number": "ZM01", "display_host": d["host"]}
+
+        config_flow._validate_connection = fake_val  # type: ignore[assignment]
+        try:
+            flow = config_flow.ZimaOSConfigFlow()
+            flow.hass = hass
+            res = await flow.async_step_user({"host": "192.168.1.100", "port": 80, "username": "admin", "password": "pw"})
+            self.assertEqual(res["type"], "create_entry")
+            self.assertEqual(res["title"], "ZimaNAS (192.168.1.100)")
+
+            opt_flow = flow.async_get_options_flow(entry)
+            opt_flow.config_entry = entry
+            opt_res = await opt_flow.async_step_init({"scan_interval": 20, "enable_app_switches": True, "enable_disk_sensors": True})
+            self.assertEqual(opt_res["type"], "create_entry")
+        finally:
+            config_flow._validate_connection = orig_val  # type: ignore[assignment]
+
+
+if __name__ == "__main__":
+    unittest.main()

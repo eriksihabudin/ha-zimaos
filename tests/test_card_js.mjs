@@ -1,0 +1,299 @@
+import assert from "node:assert/strict";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+
+class FakeElement {
+  constructor(tagName = "div") {
+    this.tagName = tagName.toUpperCase();
+    this.id = "";
+    this.className = "";
+    this.value = "";
+    this.checked = false;
+    this.dataset = {};
+    this.children = [];
+    this.parentElement = null;
+    this._listeners = {};
+    this._innerHTML = "";
+    this.classList = {
+      _set: new Set(),
+      add: (...c) => c.forEach((x) => this.classList._set.add(x)),
+      remove: (...c) => c.forEach((x) => this.classList._set.delete(x)),
+      toggle: (c, force) => {
+        if (force === undefined) {
+          if (this.classList._set.has(c)) this.classList._set.delete(c);
+          else this.classList._set.add(c);
+        } else if (force) {
+          this.classList._set.add(c);
+        } else {
+          this.classList._set.delete(c);
+        }
+      },
+      contains: (c) => this.classList._set.has(c),
+    };
+  }
+  attachShadow() {
+    this.shadowRoot = new FakeShadowRoot(this);
+    return this.shadowRoot;
+  }
+  addEventListener(type, fn) {
+    (this._listeners[type] ||= []).push(fn);
+  }
+  dispatchEvent(ev) {
+    for (const fn of this._listeners[ev.type] || []) fn(ev);
+    return true;
+  }
+  set innerHTML(html) {
+    this._innerHTML = String(html);
+  }
+  get innerHTML() {
+    return this._innerHTML;
+  }
+  querySelectorAll() {
+    return [];
+  }
+  closest() {
+    return null;
+  }
+}
+
+class FakeShadowRoot extends FakeElement {
+  constructor(host) {
+    super("shadow-root");
+    this.host = host;
+    this._byId = new Map();
+  }
+  set innerHTML(html) {
+    this._innerHTML = String(html);
+    this._byId.clear();
+    const idRe = /id="([^"]+)"/g;
+    let m;
+    while ((m = idRe.exec(this._innerHTML)) !== null) {
+      if (!this._byId.has(m[1])) {
+        const child = new FakeElement("div");
+        child.id = m[1];
+        this._byId.set(m[1], child);
+      }
+    }
+  }
+  get innerHTML() {
+    return this._innerHTML;
+  }
+  getElementById(id) {
+    return this._byId.get(id) || null;
+  }
+  querySelectorAll(selector) {
+    if (selector === "input[type='checkbox']") {
+      return [...this._innerHTML.matchAll(/data-key="([^"]+)"/g)].map((m) => {
+        const el = new FakeElement("input");
+        el.dataset.key = m[1];
+        return el;
+      });
+    }
+    return [];
+  }
+}
+
+const registry = new Map();
+globalThis.HTMLElement = FakeElement;
+globalThis.CustomEvent = class CustomEvent {
+  constructor(type, init = {}) {
+    this.type = type;
+    this.detail = init.detail;
+  }
+};
+globalThis.customElements = {
+  define(tag, cls) {
+    registry.set(tag, cls);
+  },
+  get(tag) {
+    return registry.get(tag);
+  },
+};
+globalThis.document = {
+  createElement(tag) {
+    const Cls = registry.get(tag);
+    return Cls ? new Cls() : new FakeElement(tag);
+  },
+};
+globalThis.window = { customCards: [] };
+
+const cardPath = path.resolve("custom_components/zimaos/frontend/zimaos-card.js");
+await import(pathToFileURL(cardPath).href);
+const ZimaOSCard = registry.get("zimaos-card");
+const ZimaOSCardEditor = registry.get("zimaos-card-editor");
+
+// 1. Registration checks
+assert.ok(ZimaOSCard);
+assert.ok(ZimaOSCardEditor);
+assert.equal(globalThis.window.customCards.length, 1);
+assert.equal(globalThis.window.customCards[0].type, "zimaos-card");
+
+// 2. Stub config & Visual Editor
+const stubCfg = ZimaOSCard.getStubConfig({
+  devices: {
+    dev1: { id: "dev1", identifiers: [["zimaos", "entry1"]], name: "ZimaCube Pro" },
+  },
+});
+assert.equal(stubCfg.device_id, "dev1");
+assert.equal(stubCfg.layout, "tabbed");
+
+const editor = ZimaOSCard.getConfigElement();
+assert.ok(editor instanceof ZimaOSCardEditor);
+editor.setConfig(stubCfg);
+assert.ok(editor.shadowRoot.innerHTML.includes("Mode Tampilan"));
+assert.ok(editor.shadowRoot.innerHTML.includes("Visual Drive Bay &amp; Storage") || editor.shadowRoot.innerHTML.includes("Visual Drive Bay & Storage"));
+
+// 3. Full card rendering, entity discovery, tabs, inspector, apps, safety controls, XSS & diffing
+const card = new ZimaOSCard();
+card.setConfig({ type: "custom:zimaos-card" });
+
+const serviceCalls = [];
+const mockHass = {
+  devices: {
+    dev1: { id: "dev1", identifiers: [["zimaos", "entry1"]], name: "ZimaCube Pro" },
+  },
+  entities: {
+    "sensor.z_info": { entity_id: "sensor.z_info", platform: "zimaos", device_id: "dev1" },
+    "binary_sensor.z_online": { entity_id: "binary_sensor.z_online", platform: "zimaos", device_id: "dev1" },
+    "sensor.z_cpu": { entity_id: "sensor.z_cpu", platform: "zimaos", device_id: "dev1" },
+    "sensor.z_mem": { entity_id: "sensor.z_mem", platform: "zimaos", device_id: "dev1" },
+    "sensor.z_storage": { entity_id: "sensor.z_storage", platform: "zimaos", device_id: "dev1" },
+    "sensor.z_down": { entity_id: "sensor.z_down", platform: "zimaos", device_id: "dev1" },
+    "sensor.z_up": { entity_id: "sensor.z_up", platform: "zimaos", device_id: "dev1" },
+    "sensor.z_apps": { entity_id: "sensor.z_apps", platform: "zimaos", device_id: "dev1" },
+    "sensor.z_apps_up": { entity_id: "sensor.z_apps_up", platform: "zimaos", device_id: "dev1" },
+    "switch.z_app_immich": { entity_id: "switch.z_app_immich", platform: "zimaos", device_id: "dev1" },
+    "switch.z_usb_auto": { entity_id: "switch.z_usb_auto", platform: "zimaos", device_id: "dev1" },
+    "button.z_reboot": { entity_id: "button.z_reboot", platform: "zimaos", device_id: "dev1" },
+    "button.z_shutdown": { entity_id: "button.z_shutdown", platform: "zimaos", device_id: "dev1" },
+  },
+  states: {
+    "sensor.z_info": {
+      entity_id: "sensor.z_info",
+      state: "ZimaCube Pro",
+      attributes: {
+        entity_role: "system_info",
+        entry_id: "entry1",
+        hostname: "ZimaNAS",
+        model: "ZimaCube Pro",
+        arch: "amd64",
+        os_version: "1.8.1",
+        update_available: true,
+        base_url: "http://192.168.1.100",
+        smb_shares_count: 2,
+        smb_connections_count: 1,
+      },
+    },
+    "binary_sensor.z_online": { entity_id: "binary_sensor.z_online", state: "on", attributes: { entity_role: "system_online" } },
+    "sensor.z_cpu": { entity_id: "sensor.z_cpu", state: "28.4", attributes: { entity_role: "cpu_usage", cores: 8 } },
+    "sensor.z_mem": { entity_id: "sensor.z_mem", state: "52.0", attributes: { entity_role: "memory_usage", used_gb: 16.6, total_gb: 32.0 } },
+    "sensor.z_storage": {
+      entity_id: "sensor.z_storage",
+      state: "45.0",
+      attributes: {
+        entity_role: "storage_usage",
+        used_gb: 1800,
+        total_gb: 4000,
+        free_gb: 2200,
+        volumes: [{ id: "data", name: "ZimaOS-HD", mount_point: "/DATA", fs_type: "ext4", used_gb: 1800, total_gb: 4000, used_pct: 45.0, healthy: true }],
+        disks: [{ id: "sda", name: "sda", path: "/dev/sda", model: "WD Red 4TB", disk_type: "HDD", size_gb: 4000, temperature: 36, healthy: true }],
+        raids: [{ id: "md0", name: "md0", device: "/dev/md0", level: "RAID1", state: "clean", healthy: true, size_gb: 4000, raid_devices: 2, active_devices: 2 }],
+        usb_disks: [],
+      },
+    },
+    "sensor.z_down": { entity_id: "sensor.z_down", state: "85.2", attributes: { entity_role: "net_download", interfaces: ["enp2s0"] } },
+    "sensor.z_up": { entity_id: "sensor.z_up", state: "14.6", attributes: { entity_role: "net_upload", interfaces: ["enp2s0"] } },
+    "sensor.z_apps": {
+      entity_id: "sensor.z_apps",
+      state: "1",
+      attributes: {
+        entity_role: "apps_running",
+        total: 2,
+        running: 1,
+        upgradable: 1,
+        apps: [
+          { id: "immich", title: "<script>xss</script> Immich", status: "running", running: true, port: "2283", web_url: "http://192.168.1.100:2283", update_available: false },
+          { id: "plex", title: "Plex", status: "exited", running: false, port: "32400", web_url: "http://192.168.1.100:32400", update_available: true },
+        ],
+      },
+    },
+    "sensor.z_apps_up": { entity_id: "sensor.z_apps_up", state: "1", attributes: { entity_role: "apps_upgradable" } },
+    "switch.z_app_immich": { entity_id: "switch.z_app_immich", state: "on", attributes: { entity_role: "app_switch", app_id: "immich" } },
+    "switch.z_usb_auto": { entity_id: "switch.z_usb_auto", state: "on", attributes: { entity_role: "usb_auto_mount" } },
+    "button.z_reboot": { entity_id: "button.z_reboot", state: "unknown", attributes: { entity_role: "reboot" } },
+    "button.z_shutdown": { entity_id: "button.z_shutdown", state: "unknown", attributes: { entity_role: "shutdown" } },
+  },
+  callService(domain, service, data) {
+    serviceCalls.push({ domain, service, data });
+  },
+};
+
+card.hass = mockHass;
+const sr = card.shadowRoot;
+assert.ok(sr.getElementById("sec-header").innerHTML.includes("ZimaNAS"));
+assert.ok(sr.getElementById("sec-header").innerHTML.includes("Update Tersedia"));
+assert.ok(sr.getElementById("sec-resources").innerHTML.includes("28%"));
+assert.ok(!sr.getElementById("sec-resources").innerHTML.includes("Unknown"));
+assert.ok(sr.getElementById("sec-network").innerHTML.includes("85.20"));
+assert.ok(sr.getElementById("sec-bays").innerHTML.includes("sda"));
+assert.ok(sr.getElementById("sec-storage").innerHTML.includes("RAID1"));
+
+// Fingerprint diffing skips redundant DOM writes
+const hdrEl = sr.getElementById("sec-header");
+const prevHdr = hdrEl.innerHTML;
+let hdrWrites = 0;
+Object.defineProperty(hdrEl, "innerHTML", {
+  get: () => prevHdr,
+  set: () => { hdrWrites += 1; },
+});
+card.hass = mockHass;
+assert.equal(hdrWrites, 0);
+
+// Bay inspector click
+card._handleClick({ target: { closest: () => ({ dataset: { action: "inspect-bay", bayId: "sda" } }) } });
+assert.ok(sr.getElementById("sec-bays").innerHTML.includes("WD Red 4TB"));
+
+// Jump to apps & verify XSS escaping
+card._handleClick({ target: { closest: () => ({ dataset: { action: "jump-apps", filter: "all" } }) } });
+assert.equal(sr.getElementById("tab-apps").classList.contains("hidden"), false);
+assert.ok(sr.getElementById("sec-apps").innerHTML.includes("&lt;script&gt;xss&lt;/script&gt; Immich"));
+assert.ok(!sr.getElementById("sec-apps").innerHTML.includes("<script>xss</script>"));
+
+// Optimistic app toggle calls switch.toggle
+card._handleClick({ target: { closest: () => ({ dataset: { action: "toggle-app", appId: "immich", entity: "switch.z_app_immich", running: "1" } }) } });
+assert.equal(serviceCalls.pop().service, "toggle");
+
+// App restart & update actions
+card._handleClick({ target: { closest: () => ({ dataset: { action: "restart-app", appId: "immich" } }) } });
+const restartCall = serviceCalls.pop();
+assert.equal(restartCall.domain, "zimaos");
+assert.equal(restartCall.service, "restart_app");
+assert.equal(restartCall.data.app_id, "immich");
+
+card._handleClick({ target: { closest: () => ({ dataset: { action: "update-app", appId: "plex" } }) } });
+const updateCall = serviceCalls.pop();
+assert.equal(updateCall.service, "update_app");
+assert.equal(updateCall.data.app_id, "plex");
+
+// 2-step safe reboot & shutdown
+const rebootBtn = { dataset: { action: "reboot" } };
+card._handleClick({ target: { closest: () => rebootBtn } });
+assert.equal(serviceCalls.length, 0);
+assert.equal(card._rebootPending, true);
+card._handleClick({ target: { closest: () => rebootBtn } });
+assert.equal(serviceCalls.pop().data.entity_id, "button.z_reboot");
+
+const shutBtn = { dataset: { action: "shutdown" } };
+card._handleClick({ target: { closest: () => shutBtn } });
+assert.equal(card._shutdownPending, true);
+card._handleClick({ target: { closest: () => shutBtn } });
+assert.equal(serviceCalls.pop().data.entity_id, "button.z_shutdown");
+
+// Deep probe action
+card._handleClick({ target: { closest: () => ({ dataset: { action: "deep-probe" } }) } });
+const probeCall = serviceCalls.pop();
+assert.equal(probeCall.domain, "zimaos");
+assert.equal(probeCall.service, "deep_probe");
+
+card.disconnectedCallback();
+console.log("ALL ZIMAOS CARD JS TESTS PASSED");

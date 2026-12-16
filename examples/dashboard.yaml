@@ -1,0 +1,30 @@
+title: ZimaOS NAS
+views:
+  - title: NAS Overview
+    path: zimaos
+    icon: mdi:nas
+    cards:
+      - type: custom:zimaos-card
+        title: ZimaOS NAS
+        layout: tabbed
+        default_tab: overview
+        animations: true
+        show_resources: true
+        show_network: true
+        show_storage: true
+        show_apps: true
+        compact: false
+        max_apps: 12
+
+      - type: history-graph
+        title: Riwayat Resource & Traffic (6 Jam Terakhir)
+        hours_to_show: 6
+        entities:
+          - entity: sensor.zimaos_192_168_1_100_cpu_usage
+            name: CPU (%)
+          - entity: sensor.zimaos_192_168_1_100_memory_usage
+            name: RAM (%)
+          - entity: sensor.zimaos_192_168_1_100_network_download
+            name: Download (Mbps)
+          - entity: sensor.zimaos_192_168_1_100_network_upload
+            name: Upload (Mbps)

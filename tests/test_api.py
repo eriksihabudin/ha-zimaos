@@ -1,0 +1,212 @@
+"""Unit tests for ZimaOS REST API client, auth lifecycle, and compose controls."""
+from __future__ import annotations
+
+import time
+import unittest
+from typing import Any
+
+from tests.ha_stubs import install_ha_stubs
+
+install_ha_stubs()
+
+from custom_components.zimaos.api import (  # noqa: E402
+    ZimaOSAuthError,
+    ZimaOSClient,
+    ZimaOSConnectionError,
+    ZimaOSRateLimitError,
+    normalize_host_candidates,
+    redact_sensitive,
+)
+
+
+class _FakeResponse:
+    def __init__(self, body: Any, status: int = 200) -> None:
+        self._body = body
+        self.status = status
+
+    async def __aenter__(self) -> _FakeResponse:
+        return self
+
+    async def __aexit__(self, *args: Any) -> None:
+        return None
+
+    async def json(self, content_type: Any = None) -> Any:
+        if isinstance(self._body, str):
+            raise ValueError("not json")
+        return self._body
+
+    async def text(self) -> str:
+        return str(self._body)
+
+    async def read(self) -> bytes:
+        return str(self._body).encode("utf-8")
+
+
+class _FakeSession:
+    def __init__(self, handler: Any) -> None:
+        self.handler = handler
+        self.calls: list[dict[str, Any]] = []
+
+    def request(self, method: str, url: str, **kwargs: Any) -> _FakeResponse:
+        self.calls.append({"method": method, "url": url, **kwargs})
+        return self.handler(method, url, kwargs)
+
+
+class TestZimaOSApiClient(unittest.IsolatedAsyncioTestCase):
+    def test_normalize_host_candidates_and_redaction(self) -> None:
+        disp, cands = normalize_host_candidates("192.168.1.100", 80)
+        self.assertEqual(disp, "192.168.1.100")
+        self.assertEqual(cands, ["http://192.168.1.100", "https://192.168.1.100:80"])
+
+        disp2, cands2 = normalize_host_candidates("nas.local", 8080)
+        self.assertEqual(disp2, "nas.local:8080")
+        self.assertEqual(cands2, ["http://nas.local:8080", "https://nas.local:8080"])
+
+        disp3, cands3 = normalize_host_candidates("https://zima.lan:8443", 80)
+        self.assertEqual(disp3, "zima.lan:8443")
+        self.assertEqual(cands3, ["https://zima.lan:8443"])
+
+        redacted = redact_sensitive(
+            {
+                "password": "secret",
+                "access_token": "jwt.1.2",
+                "serial_number": "ZM999",
+                "nested": [{"mac": "aa:bb:cc:dd:ee:ff", "name": "sda"}],
+            }
+        )
+        self.assertEqual(redacted["password"], "***REDACTED***")
+        self.assertEqual(redacted["access_token"], "***REDACTED***")
+        self.assertEqual(redacted["serial_number"], "***REDACTED***")
+        self.assertEqual(redacted["nested"][0]["mac"], "***REDACTED***")
+        self.assertEqual(redacted["nested"][0]["name"], "sda")
+
+    async def test_login_raw_authorization_header_and_refresh(self) -> None:
+        issued = 0
+
+        def handler(method: str, url: str, kwargs: dict[str, Any]) -> _FakeResponse:
+            nonlocal issued
+            if url.endswith("/v1/users/status"):
+                return _FakeResponse({"success": 200, "data": {"initialized": True}})
+            if url.endswith("/v1/users/login"):
+                issued += 1
+                return _FakeResponse(
+                    {
+                        "success": 200,
+                        "data": {
+                            "token": {
+                                "access_token": "tok_1",
+                                "refresh_token": "ref_1",
+                                "expires_at": time.time() + 3600,
+                            },
+                            "user": {"username": "admin"},
+                        },
+                    }
+                )
+            if url.endswith("/v1/users/refresh"):
+                return _FakeResponse(
+                    {
+                        "success": 200,
+                        "data": {
+                            "access_token": "tok_2",
+                            "refresh_token": "ref_2",
+                            "expires_at": time.time() + 3600,
+                        },
+                    }
+                )
+            if url.endswith("/v1/sys/utilization"):
+                auth_hdr = kwargs.get("headers", {}).get("Authorization", "")
+                self.assertFalse(auth_hdr.startswith("Bearer "))
+                if auth_hdr == "tok_1":
+                    return _FakeResponse({"message": "expired"}, status=401)
+                return _FakeResponse({"success": 200, "data": {"cpu": {"percent": 12.5}}})
+            return _FakeResponse({}, status=404)
+
+        session = _FakeSession(handler)
+        client = ZimaOSClient("192.168.1.100", "admin", "pw", session)
+        util = await client.get_utilization()
+        self.assertEqual(util["cpu"]["percent"], 12.5)
+        self.assertEqual(issued, 1)
+        # Verify refresh occurred when 401 happened and tok_2 was used raw
+        util_calls = [c for c in session.calls if c["url"].endswith("/v1/sys/utilization")]
+        self.assertEqual(util_calls[0]["headers"]["Authorization"], "tok_1")
+        self.assertEqual(util_calls[1]["headers"]["Authorization"], "tok_2")
+
+    async def test_rate_limit_vs_auth_error(self) -> None:
+        def handler_429(method: str, url: str, kwargs: dict[str, Any]) -> _FakeResponse:
+            if url.endswith("/v1/users/status"):
+                return _FakeResponse({"success": 200})
+            return _FakeResponse({"success": 10006, "message": "too many login requests"}, status=429)
+
+        client_rl = ZimaOSClient("http://192.168.1.100", "admin", "pw", _FakeSession(handler_429))
+        with self.assertRaises(ZimaOSRateLimitError):
+            await client_rl.login()
+
+        def handler_401(method: str, url: str, kwargs: dict[str, Any]) -> _FakeResponse:
+            if url.endswith("/v1/users/status"):
+                return _FakeResponse({"success": 200})
+            return _FakeResponse({"success": 10003, "message": "wrong password"}, status=400)
+
+        client_auth = ZimaOSClient("http://192.168.1.100", "admin", "bad", _FakeSession(handler_401))
+        with self.assertRaises(ZimaOSAuthError):
+            await client_auth.login()
+
+    async def test_compose_status_raw_string_and_fallbacks(self) -> None:
+        seen_bodies: list[tuple[str, Any]] = []
+
+        def handler(method: str, url: str, kwargs: dict[str, Any]) -> _FakeResponse:
+            if url.endswith("/v1/users/login"):
+                return _FakeResponse({"success": 200, "data": {"access_token": "tok", "refresh_token": "ref"}})
+            if "/v2/app_management/compose/plex/status" in url:
+                seen_bodies.append((url, kwargs.get("json")))
+                if kwargs.get("json") == "restart":
+                    return _FakeResponse({"message": "ok"})
+            if "/v2/app_management/compose/legacy/status" in url:
+                seen_bodies.append((url, kwargs.get("json")))
+                if kwargs.get("json") == "stop":
+                    return _FakeResponse({"message": "expected object"}, status=400)
+                return _FakeResponse({"message": "ok"})
+            if "/v2/app_management/compose/v1only/status" in url:
+                return _FakeResponse({"message": "not found"}, status=404)
+            if "/v1/container/v1only/state" in url:
+                seen_bodies.append((url, kwargs.get("json")))
+                return _FakeResponse({"success": 200})
+            return _FakeResponse({}, status=404)
+
+        client = ZimaOSClient("http://192.168.1.100", "admin", "pw", _FakeSession(handler))
+        await client.set_compose_app_status("plex", "restart")
+        await client.set_compose_app_status("legacy", "stop")
+        await client.set_compose_app_status("v1only", "start")
+
+        self.assertEqual(seen_bodies[0][1], "restart")
+        self.assertEqual(seen_bodies[1][1], "stop")
+        self.assertEqual(seen_bodies[2][1], {"status": "stop"})
+        self.assertEqual(seen_bodies[3][1], {"state": "start"})
+
+    async def test_optional_endpoint_skip_and_deep_probe(self) -> None:
+        hits: dict[str, int] = {}
+
+        def handler(method: str, url: str, kwargs: dict[str, Any]) -> _FakeResponse:
+            path = url.split("192.168.1.100", 1)[1]
+            hits[path] = hits.get(path, 0) + 1
+            if path == "/v1/users/login":
+                return _FakeResponse({"success": 200, "data": {"access_token": "tok"}})
+            if path == "/v2/zimaos/gpu":
+                return _FakeResponse({"message": "not found"}, status=404)
+            if path == "/v1/sys/version":
+                return _FakeResponse({"success": 200, "data": {"current_version": "1.8.1", "password": "leak"}})
+            return _FakeResponse({"success": 200, "data": {}})
+
+        client = ZimaOSClient("http://192.168.1.100", "admin", "pw", _FakeSession(handler))
+        self.assertIsNone(await client.get_gpu_info())
+        self.assertIsNone(await client.get_gpu_info())
+        # Second call should be soft-skipped without hitting HTTP
+        self.assertEqual(hits.get("/v2/zimaos/gpu"), 1)
+
+        # deep_probe forces fresh checks and redacts sensitive fields
+        report = await client.deep_probe()
+        self.assertEqual(hits.get("/v2/zimaos/gpu"), 2)
+        self.assertEqual(report["results"]["/v1/sys/version"]["data"]["password"], "***REDACTED***")
+
+
+if __name__ == "__main__":
+    unittest.main()

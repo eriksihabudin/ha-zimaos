@@ -1,0 +1,971 @@
+"""DataUpdateCoordinator and pure normalization helpers for ZimaOS."""
+from __future__ import annotations
+
+from datetime import timedelta
+import json
+import logging
+import re
+import time
+from typing import Any
+
+from homeassistant.components import persistent_notification
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+
+from .api import (
+    ZimaOSAuthError,
+    ZimaOSClient,
+    ZimaOSConnectionError,
+    ZimaOSRateLimitError,
+    redact_sensitive,
+)
+from .const import (
+    CONF_HOST,
+    CONF_SCAN_INTERVAL,
+    DEFAULT_MODEL,
+    DEFAULT_SCAN_INTERVAL,
+    DOMAIN,
+    SLOW_POLL_CYCLES,
+)
+
+_LOGGER = logging.getLogger(__name__)
+
+_VIRTUAL_IFACE_PREFIXES = (
+    "lo",
+    "docker",
+    "veth",
+    "br-",
+    "virbr",
+    "tun",
+    "tap",
+    "wg",
+    "zt",
+    "tailscale",
+    "cni",
+    "flannel",
+    "kube",
+)
+_BYTES_PER_GB = 1024**3
+_BYTES_PER_MB = 1024**2
+
+
+def slugify_id(value: str) -> str:
+    """Convert an arbitrary identifier into a stable lowercase slug."""
+    cleaned = re.sub(r"[^a-zA-Z0-9]+", "_", str(value or "").strip().lower()).strip("_")
+    return cleaned or "unknown"
+
+
+def maybe_json(value: Any) -> Any:
+    """Decode JSON-encoded strings safely; return original value otherwise."""
+    if isinstance(value, str):
+        stripped = value.strip()
+        if stripped.startswith(("{", "[")):
+            try:
+                return json.loads(stripped)
+            except json.JSONDecodeError:
+                return value
+    return value
+
+
+def _to_float(val: Any, default: float = 0.0) -> float:
+    if val is None or val == "":
+        return default
+    try:
+        return float(val)
+    except (TypeError, ValueError):
+        return default
+
+
+def _to_int(val: Any, default: int = 0) -> int:
+    if val is None or val == "":
+        return default
+    try:
+        return int(float(val))
+    except (TypeError, ValueError):
+        return default
+
+
+def extract_localized_title(raw_title: Any, fallback: str = "") -> str:
+    """Extract a human-readable localized title from CasaOS/ZimaOS app metadata."""
+    val = maybe_json(raw_title)
+    if isinstance(val, dict):
+        for key in ("en_us", "en_US", "id_id", "id_ID", "default"):
+            item = val.get(key)
+            if isinstance(item, str) and item.strip():
+                return item.strip()
+        for item in val.values():
+            if isinstance(item, str) and item.strip():
+                return item.strip()
+        return fallback
+    if isinstance(val, str):
+        text = val.strip()
+        if text.startswith("{") and ":" in text:
+            m = re.search(r'(?:en_us|en_US|id_id|id_ID)\s*:\s*"([^"]+)"', text)
+            if m:
+                return m.group(1).strip()
+            m2 = re.search(r':\s*"([^"]+)"', text)
+            if m2:
+                return m2.group(1).strip()
+        return text or fallback
+    return fallback
+
+
+def normalize_utilization(raw: dict[str, Any] | None) -> dict[str, Any]:
+    """Normalize `/v1/sys/utilization` payload (dict or JSON-stringified fields)."""
+    raw = raw or {}
+    cpu_raw = maybe_json(raw.get("cpu") if "cpu" in raw else raw.get("sys_cpu"))
+    mem_raw = maybe_json(raw.get("mem") if "mem" in raw else raw.get("sys_mem"))
+    net_raw = maybe_json(raw.get("net") if "net" in raw else raw.get("sys_net"))
+    disk_raw = maybe_json(raw.get("sys_disk") if "sys_disk" in raw else raw.get("disk"))
+    usb_raw = maybe_json(raw.get("sys_usb") if "sys_usb" in raw else raw.get("usb"))
+    gpu_raw = maybe_json(raw.get("gpu"))
+
+    cpu: dict[str, Any] = cpu_raw if isinstance(cpu_raw, dict) else {}
+    pct_val = cpu.get("percent")
+    if isinstance(pct_val, list):
+        nums = [_to_float(x) for x in pct_val]
+        cpu_pct = round(sum(nums) / len(nums), 1) if nums else 0.0
+    else:
+        cpu_pct = round(_to_float(pct_val), 1)
+
+    temp_raw = _to_float(cpu.get("temperature"), 0.0)
+    cpu_temp = round(temp_raw, 1) if temp_raw > 0 else None
+
+    mem: dict[str, Any] = mem_raw if isinstance(mem_raw, dict) else {}
+    mem_total = _to_float(mem.get("total"))
+    mem_used = _to_float(mem.get("used"))
+    mem_avail = _to_float(mem.get("available") or mem.get("free"))
+    mem_pct = _to_float(mem.get("usedPercent"))
+    if mem_pct <= 0 and mem_total > 0 and mem_used > 0:
+        mem_pct = (mem_used / mem_total) * 100.0
+
+    return {
+        "cpu": {
+            "percent": cpu_pct,
+            "cores": _to_int(cpu.get("num"), 0),
+            "model": str(cpu.get("model") or ""),
+            "temperature": cpu_temp,
+            "power": cpu.get("power"),
+        },
+        "memory": {
+            "used_pct": round(mem_pct, 1),
+            "total_bytes": int(mem_total),
+            "used_bytes": int(mem_used),
+            "available_bytes": int(mem_avail),
+            "total_gb": round(mem_total / _BYTES_PER_GB, 2) if mem_total > 0 else 0.0,
+            "used_gb": round(mem_used / _BYTES_PER_GB, 2) if mem_used > 0 else 0.0,
+            "available_gb": round(mem_avail / _BYTES_PER_GB, 2) if mem_avail > 0 else 0.0,
+        },
+        "net": net_raw if isinstance(net_raw, list) else [],
+        "sys_disk": disk_raw if isinstance(disk_raw, dict) else {},
+        "sys_usb": usb_raw if isinstance(usb_raw, list) else [],
+        "gpu": gpu_raw,
+    }
+
+
+def _is_physical_iface(name: str) -> bool:
+    low = name.strip().lower()
+    if not low:
+        return False
+    return not any(low == p or low.startswith(p) for p in _VIRTUAL_IFACE_PREFIXES)
+
+
+def compute_network_rates(
+    net_list: list[Any],
+    prev_counters: dict[str, tuple[float, int, int]] | None,
+    now_ts: float,
+) -> tuple[float, float, float, float, dict[str, tuple[float, int, int]], list[dict[str, Any]]]:
+    """Compute live RX/TX rates in Mbit/s across physical network interfaces."""
+    prev = prev_counters or {}
+    parsed: list[dict[str, Any]] = []
+    for item in net_list:
+        if not isinstance(item, dict):
+            continue
+        name = str(item.get("name") or "").strip()
+        if not name:
+            continue
+        rx_total = _to_int(item.get("bytesRecv") or item.get("bytes_recv"))
+        tx_total = _to_int(item.get("bytesSent") or item.get("bytes_sent"))
+        state = str(item.get("state") or "").strip().lower()
+        sample_ts = _to_float(item.get("time"), now_ts)
+        if sample_ts <= 0:
+            sample_ts = now_ts
+        parsed.append(
+            {
+                "name": name,
+                "state": state or "unknown",
+                "rx_bytes": rx_total,
+                "tx_bytes": tx_total,
+                "physical": _is_physical_iface(name),
+                "ts": sample_ts,
+            }
+        )
+
+    candidates = [i for i in parsed if i["physical"]]
+    if not candidates:
+        candidates = [i for i in parsed if i["name"].lower() != "lo"]
+
+    active = [i for i in candidates if i["state"] in ("up", "unknown", "")]
+    if not active:
+        active = candidates
+
+    new_counters: dict[str, tuple[float, int, int]] = {}
+    total_rx_bps = 0.0
+    total_tx_bps = 0.0
+
+    for item in active:
+        name = item["name"]
+        ts = item["ts"]
+        rx = item["rx_bytes"]
+        tx = item["tx_bytes"]
+        new_counters[name] = (ts, rx, tx)
+        if name in prev:
+            prev_ts, prev_rx, prev_tx = prev[name]
+            dt = ts - prev_ts
+            if dt < 0.5:
+                dt = now_ts - prev_ts
+            if dt >= 0.5:
+                d_rx = rx - prev_rx
+                d_tx = tx - prev_tx
+                if d_rx >= 0:
+                    total_rx_bps += d_rx / dt
+                if d_tx >= 0:
+                    total_tx_bps += d_tx / dt
+
+    down_mbps = round((total_rx_bps * 8.0) / 1_000_000.0, 2)
+    up_mbps = round((total_tx_bps * 8.0) / 1_000_000.0, 2)
+    return down_mbps, up_mbps, round(total_rx_bps, 1), round(total_tx_bps, 1), new_counters, active
+
+
+def _parse_disk_health(val: Any) -> bool:
+    if isinstance(val, bool):
+        return val
+    low = str(val or "").strip().lower()
+    if not low:
+        return True
+    if low in ("false", "fail", "failed", "unhealthy", "bad", "error", "0"):
+        return False
+    return True
+
+
+def normalize_disks(raw_disks: list[Any] | None) -> list[dict[str, Any]]:
+    """Normalize physical disk telemetry from `/v1/disks` or `/v2/local_storage/disks`."""
+    disks: list[dict[str, Any]] = []
+    for idx, item in enumerate(raw_disks or []):
+        if not isinstance(item, dict):
+            continue
+        name = str(item.get("name") or item.get("disk_name") or f"disk{idx}")
+        path = str(item.get("path") or f"/dev/{name}")
+        size_bytes = _to_int(item.get("size"))
+        temp_val = _to_float(item.get("temperature"), 0.0)
+        temp = int(round(temp_val)) if temp_val > 0 else None
+        health_raw = item.get("health")
+        healthy = _parse_disk_health(health_raw)
+        disk_type = str(item.get("disk_type") or item.get("tran") or item.get("type") or "Disk").upper()
+        if disk_type == "SATA" and item.get("rota") is False:
+            disk_type = "SSD"
+        elif disk_type == "SATA" and item.get("rota") is True:
+            disk_type = "HDD"
+
+        uid = slugify_id(str(item.get("serial") or path or name))
+        disks.append(
+            {
+                "id": uid,
+                "name": name,
+                "path": path,
+                "model": str(item.get("model") or name).strip(),
+                "serial": str(item.get("serial") or "").strip(),
+                "disk_type": disk_type,
+                "size_bytes": size_bytes,
+                "size_gb": round(size_bytes / _BYTES_PER_GB, 1) if size_bytes > 0 else 0.0,
+                "temperature": temp,
+                "healthy": healthy,
+                "health_status": "Healthy" if healthy else "Unhealthy",
+                "need_format": bool(item.get("need_format", False)),
+            }
+        )
+    return disks
+
+
+def normalize_storages(
+    v2_list: list[Any] | None,
+    v1_list: list[Any] | None,
+    merges: Any = None,
+    sys_disk: dict[str, Any] | None = None,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Normalize mounted storage pools/volumes and compute aggregate storage totals."""
+    volumes: list[dict[str, Any]] = []
+    seen_mounts: set[str] = set()
+
+    def _add_volume(
+        name: str,
+        mount_point: str,
+        path: str,
+        fs_type: str,
+        total_b: float,
+        used_b: float,
+        free_b: float,
+        pct: float,
+        healthy: bool,
+        is_system: bool,
+    ) -> None:
+        key = mount_point or path or name
+        if not key or key in seen_mounts:
+            return
+        seen_mounts.add(key)
+        if total_b <= 0 and (used_b + free_b) > 0:
+            total_b = used_b + free_b
+        if free_b <= 0 and total_b > used_b:
+            free_b = max(0.0, total_b - used_b)
+        if used_b <= 0 and total_b > free_b:
+            used_b = max(0.0, total_b - free_b)
+        if pct <= 0 and total_b > 0:
+            pct = (used_b / total_b) * 100.0
+        volumes.append(
+            {
+                "id": slugify_id(key),
+                "name": name or mount_point or path,
+                "mount_point": mount_point,
+                "path": path,
+                "fs_type": fs_type,
+                "total_bytes": int(total_b),
+                "used_bytes": int(used_b),
+                "free_bytes": int(free_b),
+                "total_gb": round(total_b / _BYTES_PER_GB, 2) if total_b > 0 else 0.0,
+                "used_gb": round(used_b / _BYTES_PER_GB, 2) if used_b > 0 else 0.0,
+                "free_gb": round(free_b / _BYTES_PER_GB, 2) if free_b > 0 else 0.0,
+                "used_pct": round(pct, 1),
+                "healthy": healthy,
+                "is_system": is_system,
+            }
+        )
+
+    for item in v2_list or []:
+        if not isinstance(item, dict):
+            continue
+        mount = str(item.get("mount_point") or item.get("path") or "")
+        name = str(item.get("name") or item.get("label") or mount or "Storage")
+        path = str(item.get("path") or mount)
+        fs_type = str(item.get("fs_type") or item.get("type") or "")
+        total_b = _to_float(item.get("total_size") or item.get("size"))
+        used_b = _to_float(item.get("used_size") or item.get("used"))
+        free_b = _to_float(item.get("free_size") or item.get("avail"))
+        pct = _to_float(item.get("usage_percentage") or item.get("used_percent"))
+        healthy = _parse_disk_health(item.get("health", True))
+        is_sys = bool(item.get("is_system", mount == "/"))
+        _add_volume(name, mount, path, fs_type, total_b, used_b, free_b, pct, healthy, is_sys)
+
+    for item in v1_list or []:
+        if not isinstance(item, dict):
+            continue
+        children = item.get("children")
+        if isinstance(children, list) and children:
+            parent_name = str(item.get("disk_name") or "")
+            for child in children:
+                if not isinstance(child, dict):
+                    continue
+                mount = str(child.get("mount_point") or child.get("path") or "")
+                label = str(child.get("label") or child.get("drive_name") or parent_name or mount)
+                path = str(child.get("path") or mount)
+                fs_type = str(child.get("type") or "")
+                total_b = _to_float(child.get("size"))
+                used_b = _to_float(child.get("used"))
+                free_b = _to_float(child.get("avail"))
+                _add_volume(label, mount, path, fs_type, total_b, used_b, free_b, 0.0, True, mount == "/")
+        else:
+            mount = str(item.get("mount_point") or item.get("path") or "")
+            label = str(item.get("label") or item.get("disk_name") or mount)
+            path = str(item.get("path") or mount)
+            fs_type = str(item.get("type") or "")
+            total_b = _to_float(item.get("size"))
+            used_b = _to_float(item.get("used"))
+            free_b = _to_float(item.get("avail"))
+            _add_volume(label, mount, path, fs_type, total_b, used_b, free_b, 0.0, True, mount == "/")
+
+    if not volumes and isinstance(sys_disk, dict) and sys_disk:
+        total_b = _to_float(sys_disk.get("size"))
+        used_b = _to_float(sys_disk.get("used"))
+        free_b = _to_float(sys_disk.get("avail"))
+        healthy = _parse_disk_health(sys_disk.get("health", True))
+        if total_b > 0:
+            _add_volume("System", "/", "/", "", total_b, used_b, free_b, 0.0, healthy, True)
+
+    # Aggregate summary: prefer non-system / /DATA pools when both system & data pools exist
+    data_vols = [v for v in volumes if not v["is_system"] or v["mount_point"] == "/DATA"]
+    summary_pool = data_vols if data_vols else volumes
+
+    # Avoid double-counting MergerFS (/DATA) + underlying /media/* branches if both are listed
+    merge_sources: set[str] = set()
+    if isinstance(merges, list):
+        for m in merges:
+            if isinstance(m, dict):
+                for src in m.get("source_volume_uuids") or m.get("source_base_paths") or []:
+                    merge_sources.add(str(src))
+    if any(v["mount_point"] == "/DATA" for v in summary_pool) and len(summary_pool) > 1 and merge_sources:
+        filtered = [v for v in summary_pool if v["mount_point"] == "/DATA" or v["mount_point"] not in merge_sources]
+        if filtered:
+            summary_pool = filtered
+
+    total_bytes = sum(v["total_bytes"] for v in summary_pool)
+    used_bytes = sum(v["used_bytes"] for v in summary_pool)
+    free_bytes = sum(v["free_bytes"] for v in summary_pool)
+    used_pct = round((used_bytes / total_bytes) * 100.0, 1) if total_bytes > 0 else 0.0
+
+    summary = {
+        "total_bytes": total_bytes,
+        "used_bytes": used_bytes,
+        "free_bytes": free_bytes,
+        "total_gb": round(total_bytes / _BYTES_PER_GB, 2) if total_bytes > 0 else 0.0,
+        "used_gb": round(used_bytes / _BYTES_PER_GB, 2) if used_bytes > 0 else 0.0,
+        "free_gb": round(free_bytes / _BYTES_PER_GB, 2) if free_bytes > 0 else 0.0,
+        "used_pct": used_pct,
+        "healthy": all(v["healthy"] for v in volumes) if volumes else True,
+        "volume_count": len(volumes),
+    }
+    return volumes, summary
+
+
+def normalize_raids(raw_raid: Any) -> list[dict[str, Any]]:
+    """Normalize `/v2/local_storage/raid` response."""
+    if isinstance(raw_raid, dict):
+        arrays = raw_raid.get("arrays") or raw_raid.get("raids") or raw_raid.get("data") or []
+    elif isinstance(raw_raid, list):
+        arrays = raw_raid
+    else:
+        arrays = []
+
+    raids: list[dict[str, Any]] = []
+    for idx, item in enumerate(arrays):
+        if not isinstance(item, dict):
+            continue
+        device = str(item.get("device") or item.get("name") or f"md{idx}")
+        name = str(item.get("name") or device.rsplit("/", 1)[-1] or f"RAID {idx}")
+        level = str(item.get("level") or item.get("raid_level") or "raid").lower()
+        state = str(item.get("state") or item.get("status") or "unknown").lower()
+        healthy = not any(bad in state for bad in ("degraded", "fail", "fault", "error", "inactive"))
+        size_b = _to_int(item.get("size") or item.get("total_size"))
+        sync_raw = item.get("sync_progress") or item.get("resync_progress") or item.get("progress")
+        sync_progress = round(_to_float(sync_raw), 1) if sync_raw is not None else None
+
+        members: list[dict[str, str]] = []
+        for dev in item.get("devices") or []:
+            if isinstance(dev, dict):
+                members.append(
+                    {
+                        "name": str(dev.get("name") or dev.get("path") or ""),
+                        "path": str(dev.get("path") or ""),
+                        "state": str(dev.get("state") or ""),
+                    }
+                )
+            elif isinstance(dev, str):
+                members.append({"name": dev, "path": dev, "state": ""})
+
+        raids.append(
+            {
+                "id": slugify_id(device),
+                "name": name,
+                "device": device,
+                "level": level.upper(),
+                "state": state,
+                "healthy": healthy,
+                "size_gb": round(size_b / _BYTES_PER_GB, 1) if size_b > 0 else 0.0,
+                "raid_devices": _to_int(item.get("raid_devices"), len(members)),
+                "active_devices": _to_int(item.get("active_devices"), len(members)),
+                "spare_devices": _to_int(item.get("spare_devices"), 0),
+                "sync_progress": sync_progress,
+                "members": members,
+            }
+        )
+    return raids
+
+
+def _build_app_web_url(
+    scheme: str,
+    hostname: str,
+    port: str,
+    index: str,
+    display_host: str,
+) -> str | None:
+    host = hostname.strip() or display_host.split(":")[0]
+    p = str(port or "").strip()
+    if not p:
+        return None
+    sch = scheme.strip() or "http"
+    idx = str(index or "").strip().lstrip("/")
+    base = f"{sch}://{host}:{p}"
+    return f"{base}/{idx}" if idx else base
+
+
+def normalize_apps(bundle: dict[str, Any] | None, display_host: str) -> list[dict[str, Any]]:
+    """Merge appgrid, compose list, upgradable list, and container stats."""
+    bundle = bundle or {}
+    appgrid = bundle.get("appgrid") or []
+    compose = bundle.get("compose") or {}
+    upgradable = bundle.get("upgradable") or []
+    usage = bundle.get("usage")
+
+    upgradable_ids: set[str] = set()
+    for u in upgradable:
+        if isinstance(u, dict):
+            uid = str(u.get("store_app_id") or u.get("id") or u.get("name") or "").strip()
+            if uid:
+                upgradable_ids.add(uid)
+
+    usage_by_name: dict[str, dict[str, float]] = {}
+    if isinstance(usage, list):
+        for stat in usage:
+            if not isinstance(stat, dict):
+                continue
+            cname = str(stat.get("name") or stat.get("id") or "").lstrip("/").strip()
+            if cname:
+                usage_by_name[cname] = {
+                    "cpu_pct": round(_to_float(stat.get("cpu") or stat.get("cpu_percent")), 1),
+                    "mem_mb": round(_to_float(stat.get("mem") or stat.get("memory")) / _BYTES_PER_MB, 1)
+                    if _to_float(stat.get("mem") or stat.get("memory")) > 100_000
+                    else round(_to_float(stat.get("mem") or stat.get("memory")), 1),
+                }
+    elif isinstance(usage, dict):
+        for k, stat in usage.items():
+            if isinstance(stat, dict):
+                usage_by_name[str(k).lstrip("/")] = {
+                    "cpu_pct": round(_to_float(stat.get("cpu") or stat.get("cpu_percent")), 1),
+                    "mem_mb": round(_to_float(stat.get("mem") or stat.get("memory")), 1),
+                }
+
+    apps_map: dict[str, dict[str, Any]] = {}
+
+    for item in appgrid:
+        if not isinstance(item, dict):
+            continue
+        app_id = str(item.get("name") or item.get("store_app_id") or "").strip()
+        if not app_id:
+            continue
+        app_type = str(item.get("app_type") or "v2app").lower()
+        status = str(item.get("status") or "unknown").lower()
+        title = extract_localized_title(item.get("title"), fallback=app_id)
+        store_id = str(item.get("store_app_id") or app_id)
+        port = str(item.get("port") or "").strip()
+        scheme = str(item.get("scheme") or "http").strip()
+        hostname = str(item.get("hostname") or "").strip()
+        index = str(item.get("index") or "").strip()
+        stats = usage_by_name.get(app_id, {})
+
+        apps_map[app_id] = {
+            "id": app_id,
+            "store_app_id": store_id,
+            "title": title,
+            "app_type": app_type,
+            "controllable": app_type != "link",
+            "status": status,
+            "running": status == "running",
+            "icon": str(item.get("icon") or ""),
+            "image": str(item.get("image") or ""),
+            "port": port,
+            "web_url": _build_app_web_url(scheme, hostname, port, index, display_host),
+            "update_available": (app_id in upgradable_ids) or (store_id in upgradable_ids),
+            "cpu_pct": stats.get("cpu_pct"),
+            "mem_mb": stats.get("mem_mb"),
+        }
+
+    if isinstance(compose, dict):
+        for cid, cobj in compose.items():
+            if not isinstance(cobj, dict):
+                continue
+            app_id = str(cid).strip()
+            if not app_id:
+                continue
+            store_info = cobj.get("store_info") if isinstance(cobj.get("store_info"), dict) else {}
+            title = extract_localized_title(store_info.get("title"), fallback=app_id)
+            status = str(cobj.get("status") or "unknown").lower()
+            update_avail = bool(cobj.get("update_available", False)) or (app_id in upgradable_ids)
+            port = str(store_info.get("port_map") or "")
+            scheme = str(store_info.get("scheme") or "http")
+            hostname = str(store_info.get("hostname") or "")
+            index = str(store_info.get("index") or "")
+            stats = usage_by_name.get(app_id, {})
+
+            if app_id in apps_map:
+                existing = apps_map[app_id]
+                if existing["status"] == "unknown" and status != "unknown":
+                    existing["status"] = status
+                    existing["running"] = status == "running"
+                existing["update_available"] = existing["update_available"] or update_avail
+                if not existing["icon"] and store_info.get("icon"):
+                    existing["icon"] = str(store_info["icon"])
+            else:
+                apps_map[app_id] = {
+                    "id": app_id,
+                    "store_app_id": str(store_info.get("store_app_id") or app_id),
+                    "title": title,
+                    "app_type": "v2app",
+                    "controllable": True,
+                    "status": status,
+                    "running": status == "running",
+                    "icon": str(store_info.get("icon") or ""),
+                    "image": "",
+                    "port": port,
+                    "web_url": _build_app_web_url(scheme, hostname, port, index, display_host),
+                    "update_available": update_avail,
+                    "cpu_pct": stats.get("cpu_pct"),
+                    "mem_mb": stats.get("mem_mb"),
+                }
+
+    return sorted(apps_map.values(), key=lambda a: (not a["running"], a["title"].lower()))
+
+
+def normalize_gpu(raw_gpu: Any) -> dict[str, Any] | None:
+    """Normalize optional GPU metrics from `/v2/zimaos/gpu` or utilization."""
+    item: dict[str, Any] | None = None
+    if isinstance(raw_gpu, dict):
+        if isinstance(raw_gpu.get("gpus"), list) and raw_gpu["gpus"]:
+            first = raw_gpu["gpus"][0]
+            item = first if isinstance(first, dict) else None
+        else:
+            item = raw_gpu
+    elif isinstance(raw_gpu, list) and raw_gpu:
+        first = raw_gpu[0]
+        item = first if isinstance(first, dict) else None
+
+    if not item:
+        return None
+    util = item.get("utilization") or item.get("usage") or item.get("gpu_util") or item.get("percent")
+    if util is None and not item.get("name") and not item.get("model"):
+        return None
+    return {
+        "name": str(item.get("name") or item.get("model") or "GPU"),
+        "usage_pct": round(_to_float(util), 1),
+        "temperature": round(_to_float(item.get("temperature") or item.get("temp")), 1)
+        if _to_float(item.get("temperature") or item.get("temp")) > 0
+        else None,
+        "memory_used_mb": _to_int(item.get("memory_used") or item.get("mem_used")),
+        "memory_total_mb": _to_int(item.get("memory_total") or item.get("mem_total")),
+    }
+
+
+def normalize_ups(raw_ups: dict[str, Any] | None) -> dict[str, Any] | None:
+    """Normalize optional UPS telemetry from `/v2/zimaos/ups/*`."""
+    if not raw_ups:
+        return None
+    status = raw_ups.get("status")
+    devices = raw_ups.get("devices")
+    st_obj: dict[str, Any] = status if isinstance(status, dict) else {}
+    dev_list = devices if isinstance(devices, list) else (
+        devices.get("devices", []) if isinstance(devices, dict) else []
+    )
+    if not st_obj and not dev_list:
+        return None
+    first_dev = dev_list[0] if dev_list and isinstance(dev_list[0], dict) else {}
+    battery = st_obj.get("battery_charge") or st_obj.get("battery") or first_dev.get("battery")
+    state_str = str(st_obj.get("status") or first_dev.get("status") or "online").lower()
+    online = not any(x in state_str for x in ("ob", "on_battery", "offline", "disconnect"))
+    return {
+        "name": str(first_dev.get("name") or first_dev.get("model") or st_obj.get("model") or "UPS"),
+        "online": online,
+        "status": state_str,
+        "battery_pct": round(_to_float(battery), 1) if battery is not None else None,
+        "load_pct": round(_to_float(st_obj.get("load")), 1) if st_obj.get("load") is not None else None,
+        "runtime_sec": _to_int(st_obj.get("battery_runtime"), 0) or None,
+    }
+
+
+def normalize_vms(raw_vms: Any) -> list[dict[str, Any]]:
+    """Normalize optional ZVM virtual machines from `/v2/virt_management/domain`."""
+    if isinstance(raw_vms, dict):
+        items = raw_vms.get("domains") or raw_vms.get("data") or []
+    elif isinstance(raw_vms, list):
+        items = raw_vms
+    else:
+        items = []
+    vms: list[dict[str, Any]] = []
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        name = str(item.get("name") or item.get("uuid") or "").strip()
+        if not name:
+            continue
+        state = str(item.get("state") or item.get("status") or "unknown").lower()
+        vms.append(
+            {
+                "name": name,
+                "uuid": str(item.get("uuid") or name),
+                "state": state,
+                "running": state in ("running", "active"),
+                "cpu_cores": _to_int(item.get("cpu_cores") or item.get("vcpu"), 0),
+                "memory_mb": _to_int(item.get("memory_mb") or item.get("memory"), 0),
+            }
+        )
+    return vms
+
+
+def normalize_usb_auto_mount(raw_val: Any) -> bool | None:
+    """Parse `/v1/usb/usb-auto-mount` boolean or string state."""
+    if raw_val is None:
+        return None
+    if isinstance(raw_val, bool):
+        return raw_val
+    if isinstance(raw_val, dict):
+        raw_val = raw_val.get("state") if "state" in raw_val else raw_val.get("status")
+    low = str(raw_val or "").strip().lower()
+    if low in ("true", "on", "1", "enabled"):
+        return True
+    if low in ("false", "off", "0", "disabled"):
+        return False
+    return None
+
+
+class ZimaOSCoordinator(DataUpdateCoordinator[dict[str, Any]]):
+    """Coordinator managing ZimaOS polling, slow-cache refreshes, and control actions."""
+
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        entry: ConfigEntry,
+        client: ZimaOSClient,
+    ) -> None:
+        scan_interval = int(entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL))
+        super().__init__(
+            hass,
+            _LOGGER,
+            name=f"{DOMAIN}_{entry.entry_id}",
+            update_interval=timedelta(seconds=scan_interval),
+        )
+        self.entry = entry
+        self.client = client
+        self._poll_count = 0
+        self._slow_cache: dict[str, Any] = {}
+        self._prev_net_counters: dict[str, tuple[float, int, int]] = {}
+
+    def invalidate_slow_cache(self) -> None:
+        """Force slow-changing metadata to refresh on the next poll."""
+        self._slow_cache.clear()
+        self._poll_count = 0
+
+    async def _async_update_data(self) -> dict[str, Any]:
+        """Fetch telemetry from ZimaOS APIs."""
+        is_slow_cycle = (self._poll_count % SLOW_POLL_CYCLES == 0) or not self._slow_cache
+        self._poll_count += 1
+
+        try:
+            util_raw = await self.client.get_utilization()
+            disks_raw = await self.client.get_disks()
+            v2_storages, v1_storages, merges = await self.client.get_storages()
+            raid_raw = await self.client.get_raid()
+            apps_bundle = await self.client.get_apps_bundle(include_slow=is_slow_cycle)
+            usb_raw = await self.client.get_usb_info()
+
+            if is_slow_cycle:
+                hardware = await self.client.get_hardware_info()
+                version = await self.client.get_version_info()
+                device = await self.client.get_device_info()
+                ota = await self.client.get_ota_info()
+                gpu_raw = await self.client.get_gpu_info()
+                ups_raw = await self.client.get_ups_info()
+                vms_raw = await self.client.get_vms()
+                smb_raw = await self.client.get_smb_info()
+                health_services = await self.client.get_health_services()
+                self._slow_cache = {
+                    "hardware": hardware,
+                    "version": version,
+                    "device": device,
+                    "ota": ota,
+                    "gpu_raw": gpu_raw,
+                    "ups_raw": ups_raw,
+                    "vms_raw": vms_raw,
+                    "smb_raw": smb_raw,
+                    "health_services": health_services,
+                }
+        except ZimaOSAuthError as err:
+            raise ConfigEntryAuthFailed(str(err)) from err
+        except ZimaOSRateLimitError as err:
+            raise UpdateFailed(f"ZimaOS login rate limit: {err}") from err
+        except ZimaOSConnectionError as err:
+            raise UpdateFailed(f"Error communicating with ZimaOS: {err}") from err
+
+        util = normalize_utilization(util_raw)
+        down_mbps, up_mbps, rx_bps, tx_bps, new_counters, active_ifaces = compute_network_rates(
+            util["net"],
+            self._prev_net_counters,
+            time.monotonic(),
+        )
+        self._prev_net_counters = new_counters
+
+        disks = normalize_disks(disks_raw)
+        volumes, storage_summary = normalize_storages(
+            v2_storages,
+            v1_storages,
+            merges=merges,
+            sys_disk=util["sys_disk"],
+        )
+        raids = normalize_raids(raid_raw)
+
+        # Preserve prior upgradable list when non-slow poll skips /apps/upgradable
+        if apps_bundle.get("upgradable") is None and self.data:
+            prev_upgradable_ids = [
+                {"store_app_id": a["store_app_id"], "name": a["id"]}
+                for a in self.data.get("apps", [])
+                if a.get("update_available")
+            ]
+            apps_bundle["upgradable"] = prev_upgradable_ids
+
+        apps = normalize_apps(apps_bundle, self.client.display_host)
+
+        slow = self._slow_cache
+        hardware = slow.get("hardware", {})
+        version = slow.get("version", {})
+        device = slow.get("device", {})
+        ota = slow.get("ota", {})
+
+        ota_cur = ota.get("current", {}) if isinstance(ota, dict) else {}
+        ota_lat = ota.get("latest", {}) if isinstance(ota, dict) else {}
+
+        os_version = str(
+            ota_cur.get("version")
+            or device.get("firmware_version")
+            or device.get("os_version")
+            or version.get("current_version")
+            or (version.get("version") if not isinstance(version.get("version"), dict) else version["version"].get("version"))
+            or ""
+        ).strip()
+        latest_version = str(
+            ota_lat.get("version")
+            or (version.get("version", {}).get("version") if isinstance(version.get("version"), dict) else "")
+            or os_version
+        ).strip()
+        update_available = bool(
+            ota_lat.get("has_update")
+            or version.get("need_update")
+            or (os_version and latest_version and latest_version != os_version)
+        )
+
+        model = str(
+            device.get("model")
+            or hardware.get("drive_model")
+            or DEFAULT_MODEL
+        ).strip() or DEFAULT_MODEL
+        hostname = str(device.get("hostname") or self.client.display_host).strip()
+        arch = str(device.get("arch") or hardware.get("arch") or "").strip()
+        uptime_sec = _to_int(device.get("uptime"), 0)
+
+        gpu = normalize_gpu(slow.get("gpu_raw") or util.get("gpu"))
+        ups = normalize_ups(slow.get("ups_raw"))
+        vms = normalize_vms(slow.get("vms_raw"))
+        smb = slow.get("smb_raw") or {"shares": [], "connections": []}
+
+        usb_disks = normalize_disks(usb_raw.get("disks") or util.get("sys_usb") or [])
+        usb_auto_mount = normalize_usb_auto_mount(usb_raw.get("auto_mount"))
+
+        disk_temps = [d["temperature"] for d in disks if d.get("temperature") is not None]
+        disk_max_temp = max(disk_temps) if disk_temps else None
+
+        return {
+            "online": True,
+            "base_url": self.client.base_url or f"http://{self.entry.data.get(CONF_HOST, self.client.display_host)}",
+            "system": {
+                "hostname": hostname,
+                "model": model,
+                "arch": arch,
+                "os_version": os_version or "Unknown",
+                "latest_version": latest_version or os_version or "Unknown",
+                "update_available": update_available,
+                "kernel_version": str(device.get("kernel_version") or ""),
+                "serial_number": str(device.get("serial_number") or ""),
+                "uptime_sec": uptime_sec if uptime_sec > 0 else None,
+            },
+            "cpu": util["cpu"],
+            "memory": util["memory"],
+            "network": {
+                "download_mbps": down_mbps,
+                "upload_mbps": up_mbps,
+                "rx_bytes_per_sec": rx_bps,
+                "tx_bytes_per_sec": tx_bps,
+                "interfaces": active_ifaces,
+            },
+            "storage": {
+                "summary": storage_summary,
+                "volumes": volumes,
+                "disks": disks,
+                "raids": raids,
+                "disk_max_temp": disk_max_temp,
+                "raid_healthy": all(r["healthy"] for r in raids) if raids else True,
+            },
+            "usb": {
+                "disks": usb_disks,
+                "auto_mount": usb_auto_mount,
+            },
+            "apps": apps,
+            "apps_running": sum(1 for a in apps if a["running"]),
+            "apps_total": len(apps),
+            "apps_upgradable": sum(1 for a in apps if a["update_available"]),
+            "gpu": gpu,
+            "ups": ups,
+            "vms": vms,
+            "vms_running": sum(1 for v in vms if v["running"]),
+            "smb": smb,
+            "health_services": slow.get("health_services"),
+        }
+
+    # ------------------------------------------------------------------
+    # Control Actions
+    # ------------------------------------------------------------------
+
+    def _find_app_type(self, app_id: str) -> str:
+        for app in (self.data or {}).get("apps", []):
+            if app.get("id") == app_id:
+                return str(app.get("app_type") or "v2app")
+        return "v2app"
+
+    async def async_start_app(self, app_id: str) -> None:
+        await self.client.set_compose_app_status(app_id, "start", self._find_app_type(app_id))
+        await self.async_request_refresh()
+
+    async def async_stop_app(self, app_id: str) -> None:
+        await self.client.set_compose_app_status(app_id, "stop", self._find_app_type(app_id))
+        await self.async_request_refresh()
+
+    async def async_restart_app(self, app_id: str) -> None:
+        await self.client.set_compose_app_status(app_id, "restart", self._find_app_type(app_id))
+        await self.async_request_refresh()
+
+    async def async_update_app(self, app_id: str) -> None:
+        await self.client.update_compose_app(app_id)
+        self.invalidate_slow_cache()
+        await self.async_request_refresh()
+
+    async def async_set_usb_auto_mount(self, enabled: bool) -> None:
+        await self.client.set_usb_auto_mount(enabled)
+        await self.async_request_refresh()
+
+    async def async_reboot(self) -> None:
+        await self.client.reboot()
+
+    async def async_shutdown(self) -> None:
+        await self.client.shutdown()
+
+    async def async_deep_probe(self, hass: HomeAssistant) -> dict[str, Any]:
+        """Run read-only API probe and post redacted summary to HA notifications."""
+        report = await self.client.deep_probe()
+        results = report.get("results", {})
+        ok_count = sum(1 for v in results.values() if v.get("ok"))
+        lines = [
+            f"**Base URL:** `{report.get('base_url')}`",
+            f"**Endpoints OK:** {ok_count}/{len(results)}",
+            "",
+        ]
+        for path, info in results.items():
+            icon = "✅" if info.get("ok") else "⚠️"
+            status = info.get("status")
+            detail = "OK" if info.get("ok") else info.get("error", f"HTTP {status}")
+            lines.append(f"- {icon} `{path}` (`{status}`): {detail}")
+
+        preview = json.dumps(redact_sensitive(report), indent=2, default=str)[:2500]
+        lines.extend(["", "```json", preview, "```"])
+
+        persistent_notification.async_create(
+            hass,
+            "\n".join(lines),
+            title="ZimaOS Deep API Probe",
+            notification_id=f"{DOMAIN}_deep_probe_{self.entry.entry_id}",
+        )
+        return report

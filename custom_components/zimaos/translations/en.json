@@ -1,0 +1,59 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect to ZimaOS",
+        "description": "Enter your ZimaOS NAS local IP address, port, and Web UI login credentials.",
+        "data": {
+          "host": "NAS IP or Hostname",
+          "port": "Port",
+          "username": "Username",
+          "password": "Password",
+          "verify_ssl": "Verify SSL Certificate"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Re-authenticate ZimaOS",
+        "description": "Update login credentials for {host}.",
+        "data": {
+          "username": "Username",
+          "password": "Password"
+        }
+      },
+      "reconfigure": {
+        "title": "Reconfigure ZimaOS",
+        "description": "Update connection details for your ZimaOS NAS.",
+        "data": {
+          "host": "NAS IP or Hostname",
+          "port": "Port",
+          "username": "Username",
+          "password": "Password",
+          "verify_ssl": "Verify SSL Certificate"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Failed to connect to ZimaOS API. Check host, port, and network reachability.",
+      "invalid_auth": "Invalid username or password.",
+      "rate_limited": "ZimaOS login rate limit reached (max 5 attempts/minute). Please wait and try again.",
+      "unknown": "Unexpected error occurred while connecting."
+    },
+    "abort": {
+      "already_configured": "This ZimaOS NAS is already configured.",
+      "reauth_successful": "Re-authentication succeeded.",
+      "reconfigure_successful": "ZimaOS configuration updated."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "ZimaOS Options",
+        "data": {
+          "scan_interval": "Polling interval (seconds)",
+          "enable_app_switches": "Create switch entities for Docker apps",
+          "enable_disk_sensors": "Create per-disk, per-volume, and per-RAID sensors"
+        }
+      }
+    }
+  }
+}

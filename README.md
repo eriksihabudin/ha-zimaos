@@ -1,0 +1,177 @@
+# ZimaOS untuk Home Assistant
+
+[![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg?style=for-the-badge)](https://github.com/hacs/integration)
+[![Version](https://img.shields.io/badge/Version-1.0.0-2ea44f.svg?style=for-the-badge)](https://github.com/eriksihabudin/ha-zimaos)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=for-the-badge)](LICENSE)
+
+Integrasi **100% lokal** (*local polling*) untuk NAS **ZimaOS** (ZimaCube, ZimaBoard, ZimaBlade, maupun server x86_64/ARM berbasis ZimaOS/CasaOS) ke Home Assistant melalui REST API lokal (`/v1` & `/v2`).
+
+> Dibangun khusus untuk **Home Assistant** & **HACS**: pemantauan CPU, RAM, suhu, storage pool, disk S.M.A.R.T., RAID, traffic jaringan real-time, kontrol aplikasi Docker Compose (Start / Stop / Restart / Update), pemantauan GPU/UPS/VM/SMB (bila tersedia), serta **Custom Dashboard Card interaktif bawaan (`zimaos-card`)**.
+
+---
+
+## 🔒 Privasi & Autentikasi Lokal
+
+- Semua komunikasi berjalan langsung di jaringan LAN antara Home Assistant dan IP lokal NAS ZimaOS Anda — tidak ada data yang dikirim ke cloud eksternal.
+- Autentikasi menggunakan session JWT lokal (`/v1/users/login` & `/v1/users/refresh`) dengan refresh otomatis sebelum token kedaluwarsa serta proteksi terhadap *rate limiter* login ZimaOS (maks 5x/menit).
+- Tombol diagnostik `Debug: Deep API Probe` otomatis menyamarkan (*redact*) password, token JWT, serial number, dan MAC sensitif dengan `***REDACTED***`.
+
+---
+
+## 🧩 Struktur & Kategori Entitas Home Assistant (`v1.0.0`)
+
+Entitas yang opsional (seperti suhu CPU jika hardware tidak melaporkannya, GPU, UPS, RAID, ZVM Virtual Machine, atau SMB) **hanya dibuat otomatis bila endpoint/hardware tersedia** agar dashboard bersih tanpa entitas `Unknown`.
+
+### 🎛️ Controls
+- **Kontrol Aplikasi Docker:** `App: <Nama Aplikasi>` (`switch` Start / Stop untuk setiap aplikasi Compose / container yang terpasang; aplikasi baru terdeteksi otomatis tanpa restart HA).
+- **Power Sistem:** `System: Reboot` & `System: Shutdown` (`button`, kategori Config).
+- **USB Storage:** `USB: Auto-Mount` (`switch`, kategori Config, muncul bila didukung host).
+
+### 📊 Sensors & Binary Sensors
+- **Komputasi:** `CPU: Usage` (`%`), `CPU: Temperature` (`°C`, bila tersedia), `Memory: Usage` (`%`, dengan atribut `used_gb`, `total_gb`, `available_gb`), `GPU: Usage` (`%`, bila tersedia).
+- **Storage & Drive:** `Storage: Usage` (`%`), `Storage: Free Space` (`GB`), `Disk: Max Temperature` (`°C`, bila tersedia), `Volume: <Nama Volume>` (`%`), `Disk: <Nama Disk>` (status kesehatan & suhu), `RAID: <Array>` (`state` & progres sinkronisasi).
+- **Kesehatan & Status:** `System: Online` (`binary_sensor`), `Storage: Problem` (`binary_sensor`), `RAID: Problem` (`binary_sensor`, bila ada RAID), `UPS: Power` & `UPS: Battery` (bila UPS terhubung).
+- **Jaringan:** `Network: Download` (`Mbit/s`) & `Network: Upload` (`Mbit/s`) dihitung dari delta counter interface fisik.
+- **Aplikasi & VM:** `Apps: Running`, `Apps: Updates Available`, `VMs: Running` (bila ZVM aktif).
+
+### 🩺 Diagnostic
+- `Info: System` (model, hostname, arsitektur, OS version, kernel, daftar layanan), `Info: OS Version`, `System: Uptime`, `System: Update Available` (`binary_sensor`), `Apps: Updates Available` (`binary_sensor`), `Storage: USB Drives`, `Network: SMB Shares`, serta tombol `Debug: Refresh Data` dan `Debug: Deep API Probe`.
+
+---
+
+## 🚀 Cara Install via HACS
+
+1. Buka **Home Assistant** → menu **HACS**.
+2. Klik **`⋮` → Custom repositories** (atau **`Add from link`**).
+3. Masukkan URL repository ini:
+   ```text
+   https://github.com/eriksihabudin/ha-zimaos
+   ```
+4. Pada **Category / Type**, pilih **`Integration`**.
+5. Klik **Add** → cari **ZimaOS** → klik **Download**.
+6. **Restart Home Assistant**.
+7. Masuk ke **Settings → Devices & Services → Add Integration** → cari **ZimaOS**.
+8. Masukkan **IP / Hostname NAS** (mis. `192.168.1.100`), **Port** (default `80`), **Username** Web UI ZimaOS, **Password**, dan **Verify SSL** (`false` untuk HTTP/HTTPS self-signed lokal).
+
+> *Opsional (Instalasi Manual)*: Anda juga dapat menyalin folder `custom_components/zimaos` langsung ke `<config>/custom_components/zimaos` pada Home Assistant lalu restart HA.
+
+---
+
+## 🎨 Custom Dashboard Card Bawaan (`zimaos-card`)
+
+Integrasi ini otomatis mendaftarkan Lovelace Custom Card interaktif & **Visual Editor** penuh ke Home Assistant (mendukung Storage UI mode melalui `ResourceStorageCollection` maupun YAML mode via `add_extra_js_url`).
+
+### Cara Memasang Card
+1. Setelah install/update dan restart Home Assistant, lakukan **Hard Refresh (`Ctrl+Shift+R`)** pada browser atau bersihkan cache Companion App.
+2. Buka Dashboard → **Edit Dashboard** → **+ Add Card** → cari **`ZimaOS Command Center Card`**.
+3. *(Khusus mode Dashboard YAML manual strict)*: tambahkan resource `/zimaos/zimaos-card.js?v=1.0.0` dengan tipe `module`.
+
+### Fitur Utama Card (`v1.0.0`)
+- **Adaptive Glass NAS Hero Header:** Status Online berdenyut, pill Uptime (`⏱`) & OS Version + badge Update tersedia, tombol Refresh berputar, serta tombol **Reboot** & **Shutdown 2-langkah** (*Yakin?*).
+- **Radial Gauges & Live Network Pipeline:** Gauge lingkaran untuk CPU, RAM, dan Storage + animasi aliran paket RX/TX dua arah dan grafik sparkline SVG halus.
+- **Interactive NAS Drive Bay Faceplate:** Visual slot drive NAS beserta LED status dan suhu tiap drive; klik drive mana saja untuk membuka **Drive Inspector** inline.
+- **Tab Aplikasi (App Manager):** Pencarian real-time, filter (`Semua`, `Aktif`, `Berhenti`, `Update`), ikon aplikasi dengan fallback monogram, penggunaan CPU/RAM per app, toggle Start/Stop optimistik, tombol **Restart**, tombol **Update**, dan link **Buka Web UI**.
+- **Tab Penyimpanan (Storage & RAID):** Bar kapasitas per storage pool, kartu RAID array dengan progres rebuild/sync, daftar disk fisik (S.M.A.R.T., tipe, suhu), daftar USB drive, dan toggle **USB Auto-Mount**.
+- **Tab Sistem (System & Extras):** Informasi hardware lengkap, tombol buka ZimaOS Web UI, status daemon ZimaOS, panel GPU / UPS / ZVM Virtual Machine / SMB (muncul bila aktif), dan tombol **Deep API Probe**.
+
+### Opsi Konfigurasi YAML Card
+```yaml
+type: custom:zimaos-card
+title: ZimaOS NAS
+layout: tabbed
+default_tab: overview
+animations: true
+show_resources: true
+show_network: true
+show_storage: true
+show_apps: true
+compact: false
+max_apps: 12
+```
+
+| Opsi | Default | Deskripsi |
+| :--- | :--- | :--- |
+| `title` | *otomatis* | Judul header card (kosongkan untuk memakai nama perangkat NAS). |
+| `device_id` | *otomatis* | ID perangkat ZimaOS di HA (opsional jika hanya ada 1 NAS). |
+| `layout` | `tabbed` | `tabbed` (4 tab rapi) atau `stacked` (semua panel terbuka). |
+| `default_tab` | `overview` | Tab awal: `overview`, `apps`, `storage`, atau `system`. |
+| `animations` | `true` | Aktifkan animasi aliran trafik jaringan, LED bay, dan transisi UI. |
+| `show_resources` | `true` | Tampilkan gauge CPU, Memory, dan Storage. |
+| `show_network` | `true` | Tampilkan grafik sparkline Download/Upload jaringan. |
+| `show_storage` | `true` | Tampilkan slot drive bay interaktif & ringkasan pool/RAID. |
+| `show_apps` | `true` | Tampilkan ringkasan dan daftar kontrol aplikasi Docker. |
+| `compact` | `false` | Mode tampilan lebih ringkas. |
+| `max_apps` | `12` | Jumlah maksimum aplikasi yang ditampilkan di tab Aplikasi. |
+
+---
+
+## 🛠️ Layanan (Services)
+
+| Service | Kegunaan |
+| :--- | :--- |
+| `zimaos.start_app` | Menyalakan aplikasi Docker Compose / container (`app_id`). |
+| `zimaos.stop_app` | Menghentikan aplikasi Docker Compose / container (`app_id`). |
+| `zimaos.restart_app` | Me-restart aplikasi Docker Compose / container (`app_id`). |
+| `zimaos.update_app` | Menarik image terbaru dan memperbarui aplikasi Compose (`app_id`). |
+| `zimaos.reboot` | Melakukan reboot NAS ZimaOS. |
+| `zimaos.shutdown` | Melakukan shutdown NAS ZimaOS dengan aman. |
+| `zimaos.deep_probe` | Mengecek endpoint ZimaOS v1/v2 read-only (dengan redaksi otomatis) ke Notification HA. |
+
+---
+
+## ⚡ Contoh Otomasi
+
+### 1. Notifikasi Jika Suhu Disk Melebihi 55°C
+```yaml
+alias: "ZimaOS: Peringatan Suhu Disk Tinggi"
+trigger:
+  - platform: numeric_state
+    entity_id: sensor.zimaos_192_168_1_100_disk_max_temperature
+    above: 55
+    for: "00:05:00"
+action:
+  - action: persistent_notification.create
+    data:
+      title: "Peringatan Suhu Disk ZimaOS"
+      message: "Suhu tertinggi harddisk ZimaOS mencapai {{ states('sensor.zimaos_192_168_1_100_disk_max_temperature') }} °C!"
+```
+
+### 2. Notifikasi Jika RAID Degraded atau Bermasalah
+```yaml
+alias: "ZimaOS: Peringatan Masalah RAID / Storage"
+trigger:
+  - platform: state
+    entity_id:
+      - binary_sensor.zimaos_192_168_1_100_storage_problem
+      - binary_sensor.zimaos_192_168_1_100_raid_problem
+    to: "on"
+action:
+  - action: persistent_notification.create
+    data:
+      title: "Masalah Penyimpanan ZimaOS"
+      message: "Terdeteksi masalah pada disk atau array RAID ZimaOS. Segera periksa dashboard ZimaOS!"
+```
+
+### 3. Hentikan Aplikasi Berat Otomatis Saat Tengah Malam
+```yaml
+alias: "ZimaOS: Matikan Immich/Downloader Malam Hari"
+trigger:
+  - platform: time
+    at: "01:00:00"
+action:
+  - action: zimaos.stop_app
+    data:
+      app_id: "qbittorrent"
+```
+
+---
+
+## 🧪 Uji Koneksi Lokal (Tanpa Dependensi Tambahan)
+
+Skrip diagnostik mandiri tersedia di [`scripts/test_connection.py`](scripts/test_connection.py) memakai Python standard library untuk menguji login JWT ZimaOS dan memeriksa payload JSON v1/v2 secara lokal:
+
+```bash
+python3 scripts/test_connection.py --host 192.168.1.100 --username admin --password "PASSWORD_ANDA"
+```
+
+Contoh konfigurasi dashboard lengkap tersedia di [`examples/dashboard.yaml`](examples/dashboard.yaml).

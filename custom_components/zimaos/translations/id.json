@@ -1,0 +1,59 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Hubungkan ke ZimaOS",
+        "description": "Masukkan IP lokal atau hostname, port, dan kredensial login Web UI ZimaOS Anda.",
+        "data": {
+          "host": "IP atau Hostname NAS",
+          "port": "Port",
+          "username": "Username",
+          "password": "Password",
+          "verify_ssl": "Verifikasi Sertifikat SSL"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Autentikasi Ulang ZimaOS",
+        "description": "Perbarui username dan password untuk {host}.",
+        "data": {
+          "username": "Username",
+          "password": "Password"
+        }
+      },
+      "reconfigure": {
+        "title": "Konfigurasi Ulang ZimaOS",
+        "description": "Perbarui detail koneksi NAS ZimaOS Anda.",
+        "data": {
+          "host": "IP atau Hostname NAS",
+          "port": "Port",
+          "username": "Username",
+          "password": "Password",
+          "verify_ssl": "Verifikasi Sertifikat SSL"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Gagal terhubung ke API ZimaOS. Pastikan alamat IP, port, dan jaringan dapat dijangkau.",
+      "invalid_auth": "Username atau password salah.",
+      "rate_limited": "Batas percobaan login ZimaOS tercapai (maks 5 kali/menit). Tunggu sebentar lalu coba lagi.",
+      "unknown": "Terjadi kesalahan yang tidak terduga."
+    },
+    "abort": {
+      "already_configured": "NAS ZimaOS ini sudah dikonfigurasi.",
+      "reauth_successful": "Autentikasi ulang berhasil.",
+      "reconfigure_successful": "Konfigurasi ZimaOS berhasil diperbarui."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Opsi ZimaOS",
+        "data": {
+          "scan_interval": "Interval polling (detik)",
+          "enable_app_switches": "Buat entitas switch untuk setiap aplikasi Docker",
+          "enable_disk_sensors": "Buat sensor per-disk, per-volume, dan per-RAID"
+        }
+      }
+    }
+  }
+}
