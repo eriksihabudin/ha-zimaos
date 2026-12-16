@@ -10,6 +10,7 @@ class FakeElement {
     this.value = "";
     this.checked = false;
     this.dataset = {};
+    this.style = {};
     this.children = [];
     this.parentElement = null;
     this._listeners = {};
@@ -136,12 +137,28 @@ const stubCfg = ZimaOSCard.getStubConfig({
 });
 assert.equal(stubCfg.device_id, "dev1");
 assert.equal(stubCfg.layout, "tabbed");
+assert.equal(stubCfg.color_theme, "auto");
+assert.equal(stubCfg.theme_mode, "auto");
 
 const editor = ZimaOSCard.getConfigElement();
 assert.ok(editor instanceof ZimaOSCardEditor);
 editor.setConfig(stubCfg);
 assert.ok(editor.shadowRoot.innerHTML.includes("Mode Tampilan"));
 assert.ok(editor.shadowRoot.innerHTML.includes("Visual Drive Bay &amp; Storage") || editor.shadowRoot.innerHTML.includes("Visual Drive Bay & Storage"));
+assert.ok(editor.shadowRoot.getElementById("ed-color-theme"));
+assert.ok(editor.shadowRoot.getElementById("ed-theme-mode"));
+
+const editorChanges = [];
+editor.addEventListener("config-changed", (ev) => editorChanges.push(ev.detail.config));
+const colorSel = editor.shadowRoot.getElementById("ed-color-theme");
+const modeSel = editor.shadowRoot.getElementById("ed-theme-mode");
+colorSel.value = "teal";
+colorSel.dispatchEvent({ type: "change", target: colorSel });
+assert.equal(editorChanges.pop().color_theme, "teal");
+assert.equal(editor.shadowRoot.getElementById("ed-swatch-dot").style.background, "#0d9488");
+modeSel.value = "light";
+modeSel.dispatchEvent({ type: "change", target: modeSel });
+assert.equal(editorChanges.pop().theme_mode, "light");
 
 // Visual editor preserves active input & DOM identity across repeated hass updates + cleans corrupted device names
 const titleInputBefore = editor.shadowRoot.getElementById("ed-title");
@@ -359,6 +376,24 @@ const refCall = serviceCalls.pop();
 assert.equal(refCall.domain, "button");
 assert.equal(refCall.service, "press");
 assert.equal(refCall.data.entity_id, "button.z_refresh");
+
+// Theme auto-detection (HA darkMode) & explicit color_theme / theme_mode overrides
+mockHass.themes = { darkMode: true };
+card.hass = mockHass;
+const cardRoot = sr.getElementById("card-root");
+assert.ok(cardRoot.className.includes("mode-dark"));
+assert.ok(cardRoot.className.includes("theme-auto"));
+assert.equal(cardRoot.dataset.themeMode, "dark");
+assert.equal(cardRoot.dataset.explicitMode, "false");
+
+card.setConfig({ type: "custom:zimaos-card", color_theme: "teal", theme_mode: "light" });
+card.hass = mockHass;
+assert.ok(cardRoot.className.includes("theme-teal"));
+assert.ok(cardRoot.className.includes("mode-light"));
+assert.ok(cardRoot.className.includes("mode-explicit"));
+assert.equal(cardRoot.dataset.colorTheme, "teal");
+assert.equal(cardRoot.dataset.themeMode, "light");
+assert.equal(cardRoot.dataset.explicitMode, "true");
 
 card.disconnectedCallback();
 console.log("ALL ZIMAOS CARD JS TESTS PASSED");

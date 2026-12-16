@@ -1,5 +1,5 @@
 /**
- * ZimaOS Command Center Card & Visual Editor (v2.0.0)
+ * ZimaOS Command Center Card & Visual Editor (v2.1.0)
  * Complete Material Design 3 Expressive (m3.material.io) &
  * Material Web (material-components/material-web) ground-up architecture:
  * - Authentic M3 Neutral Surface Container hierarchy & Expressive color roles
@@ -15,12 +15,14 @@
 const DOMAIN = "zimaos";
 const CARD_TAG = "zimaos-card";
 const EDITOR_TAG = "zimaos-card-editor";
-const CARD_VERSION = "2.0.2";
+const CARD_VERSION = "2.1.0";
 
 const DEFAULT_CONFIG = {
   type: `custom:${CARD_TAG}`,
   title: "",
   device_id: "",
+  color_theme: "auto",
+  theme_mode: "auto",
   layout: "tabbed",
   default_tab: "overview",
   animations: true,
@@ -31,6 +33,46 @@ const DEFAULT_CONFIG = {
   compact: false,
   max_apps: 12,
 };
+
+const COLOR_THEMES = {
+  auto: { label: "Auto (HA)", swatch: "" },
+  zimaos: { label: "ZimaOS Blue", swatch: "#2563eb" },
+  teal: { label: "Teal Ocean", swatch: "#0d9488" },
+  violet: { label: "Violet", swatch: "#7c3aed" },
+  amber: { label: "Warm Amber", swatch: "#d97706" },
+  rose: { label: "Rose Coral", swatch: "#e11d48" },
+  monochrome: { label: "Monochrome", swatch: "#475569" },
+};
+
+function _parseColorLuminance(cssColor) {
+  const s = String(cssColor || "").trim().toLowerCase();
+  if (!s) return null;
+  let r;
+  let g;
+  let b;
+  if (s.startsWith("#")) {
+    const hex = s.slice(1);
+    if (hex.length === 3) {
+      r = parseInt(hex[0] + hex[0], 16);
+      g = parseInt(hex[1] + hex[1], 16);
+      b = parseInt(hex[2] + hex[2], 16);
+    } else if (hex.length === 6 || hex.length === 8) {
+      r = parseInt(hex.slice(0, 2), 16);
+      g = parseInt(hex.slice(2, 4), 16);
+      b = parseInt(hex.slice(4, 6), 16);
+    } else {
+      return null;
+    }
+  } else {
+    const m = s.match(/^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)/);
+    if (!m) return null;
+    r = Number(m[1]);
+    g = Number(m[2]);
+    b = Number(m[3]);
+  }
+  if (!Number.isFinite(r) || !Number.isFinite(g) || !Number.isFinite(b)) return null;
+  return 0.299 * r + 0.587 * g + 0.114 * b;
+}
 
 const PREVIEW_STATES = {
   _isPreview: true,
@@ -348,9 +390,9 @@ function _tabIconSvg(tabId) {
 function _nasSvg(online) {
   const gradId = online ? "zmHeroCookieGradOn" : "zmHeroCookieGradOff";
   const cStart = online ? "var(--md-sys-color-primary-filled)" : "var(--md-sys-color-error)";
-  const cEnd = online ? "var(--md-sys-color-tertiary)" : "var(--md-sys-color-error)";
+  const cEnd = online ? "var(--md-sys-color-primary-accent-end)" : "var(--md-sys-color-error)";
   const glyphStroke = "var(--md-sys-color-on-primary)";
-  const statusDot = online ? "var(--md-sys-color-secondary)" : "var(--md-sys-color-error)";
+  const statusDot = online ? "var(--md-sys-color-success)" : "var(--md-sys-color-error)";
   return `
     <svg class="nas-badge" viewBox="0 0 62 62" aria-hidden="true">
       <defs>
@@ -364,7 +406,7 @@ function _nasSvg(online) {
         <path d="${_SHAPE_CACHE.cookie12_62}" fill="none" stroke="rgba(255,255,255,0.28)" stroke-width="1.2" />
       </g>
       <path d="M23 22 H39 L23 40 H39" fill="none" stroke="${glyphStroke}" stroke-width="4.1" stroke-linecap="round" stroke-linejoin="round"/>
-      <circle cx="50" cy="12" r="6" fill="var(--md-sys-color-primary-container)" />
+      <circle cx="50" cy="12" r="6" fill="var(--md-sys-color-surface-container-low)" />
       <circle cx="50" cy="12" r="3.9" fill="${statusDot}" />
       <circle cx="48.8" cy="10.8" r="1.1" fill="rgba(255,255,255,0.5)" />
     </svg>
@@ -557,46 +599,10 @@ const CARD_CSS = `
   :host {
     display: block;
 
-    /* Material 3 Baseline & Neutral Surface Container Hierarchy */
-    --md-sys-color-primary: var(--primary-color, #0b57d0);
-    --md-sys-color-surface: var(--ha-card-background, var(--card-background-color, #ffffff));
-    --md-sys-color-on-surface: var(--primary-text-color, #1d1b20);
-    --md-sys-color-on-surface-variant: var(--secondary-text-color, #49454f);
-    --md-sys-color-outline: color-mix(in srgb, var(--md-sys-color-on-surface) 38%, transparent);
-    --md-sys-color-outline-variant: color-mix(in srgb, var(--md-sys-color-on-surface) 13%, transparent);
-
-    --md-sys-color-surface-container-lowest: var(--md-sys-color-surface);
-    --md-sys-color-surface-container-low: color-mix(in srgb, var(--md-sys-color-surface) 96%, var(--md-sys-color-on-surface) 4%);
-    --md-sys-color-surface-container: color-mix(in srgb, var(--md-sys-color-surface) 92%, var(--md-sys-color-on-surface) 8%);
-    --md-sys-color-surface-container-high: color-mix(in srgb, var(--md-sys-color-surface) 87%, var(--md-sys-color-on-surface) 13%);
-    --md-sys-color-surface-container-highest: color-mix(in srgb, var(--md-sys-color-surface) 81%, var(--md-sys-color-on-surface) 19%);
-
-    /* Expressive Accent Roles */
-    --md-sys-color-primary-container: color-mix(in srgb, var(--md-sys-color-primary) 22%, var(--md-sys-color-surface));
-    --md-sys-color-on-primary-container: color-mix(in srgb, var(--md-sys-color-primary) 48%, var(--md-sys-color-on-surface));
-    --md-sys-color-primary-filled: color-mix(in srgb, var(--md-sys-color-primary) 82%, #002847);
-    --md-sys-color-on-primary: #ffffff;
-
-    --md-sys-color-secondary: #14a38b;
-    --md-sys-color-secondary-container: color-mix(in srgb, var(--md-sys-color-secondary) 20%, var(--md-sys-color-surface));
-    --md-sys-color-on-secondary-container: color-mix(in srgb, var(--md-sys-color-secondary) 48%, var(--md-sys-color-on-surface));
-
-    --md-sys-color-tertiary: #8b62f8;
-    --md-sys-color-tertiary-container: color-mix(in srgb, var(--md-sys-color-tertiary) 22%, var(--md-sys-color-surface));
-    --md-sys-color-on-tertiary-container: color-mix(in srgb, var(--md-sys-color-tertiary) 45%, var(--md-sys-color-on-surface));
-
-    --md-sys-color-warning: #e08b00;
-    --md-sys-color-warning-container: color-mix(in srgb, var(--md-sys-color-warning) 22%, var(--md-sys-color-surface));
-    --md-sys-color-on-warning-container: color-mix(in srgb, var(--md-sys-color-warning) 54%, var(--md-sys-color-on-surface));
-
-    --md-sys-color-error: #d93848;
-    --md-sys-color-error-container: color-mix(in srgb, var(--md-sys-color-error) 22%, var(--md-sys-color-surface));
-    --md-sys-color-on-error-container: color-mix(in srgb, var(--md-sys-color-error) 50%, var(--md-sys-color-on-surface));
-
     /* @material/web Component Design Tokens */
     --md-ripple-hover-opacity: 0.08;
     --md-ripple-pressed-opacity: 0.14;
-    --md-focus-ring-color: var(--md-sys-color-secondary);
+    --md-focus-ring-color: var(--md-sys-color-primary);
     --md-switch-track-width: 52px;
     --md-switch-track-height: 32px;
     --md-filled-tonal-button-container-shape: 9999px;
@@ -621,6 +627,172 @@ const CARD_CSS = `
     --tone-tertiary: var(--md-sys-color-tertiary);
     --tone-warn: var(--md-sys-color-warning);
     --tone-bad: var(--md-sys-color-error);
+  }
+
+  ha-card {
+    --md-sys-color-surface: var(--ha-card-background, var(--card-background-color, #ffffff));
+    --md-sys-color-on-surface: var(--primary-text-color, #1b1d24);
+    --md-sys-color-on-surface-variant: var(--secondary-text-color, #585f70);
+    --md-sys-color-primary: var(--primary-color, #0b57d0);
+  }
+  ha-card.mode-explicit.mode-dark {
+    --md-sys-color-surface: #14161c;
+    --md-sys-color-on-surface: #e8eaf2;
+    --md-sys-color-on-surface-variant: #9aa2b4;
+  }
+  ha-card.mode-explicit.mode-light {
+    --md-sys-color-surface: #ffffff;
+    --md-sys-color-on-surface: #1b1d24;
+    --md-sys-color-on-surface-variant: #585f70;
+  }
+
+  ha-card.mode-light {
+    --md-surface-tint: color-mix(in srgb, var(--md-sys-color-primary) 22%, var(--md-sys-color-on-surface));
+    --md-sys-color-surface-container-lowest: color-mix(in srgb, var(--md-sys-color-surface) 97%, #ffffff 3%);
+    --md-sys-color-surface-container-low: color-mix(in srgb, var(--md-sys-color-surface) 96%, var(--md-surface-tint) 4%);
+    --md-sys-color-surface-container: color-mix(in srgb, var(--md-sys-color-surface) 93%, var(--md-surface-tint) 7%);
+    --md-sys-color-surface-container-high: color-mix(in srgb, var(--md-sys-color-surface) 89%, var(--md-surface-tint) 11%);
+    --md-sys-color-surface-container-highest: color-mix(in srgb, var(--md-sys-color-surface) 84%, var(--md-surface-tint) 16%);
+    --md-sys-color-outline: color-mix(in srgb, var(--md-sys-color-on-surface) 28%, transparent);
+    --md-sys-color-outline-variant: color-mix(in srgb, var(--md-sys-color-on-surface) 10%, transparent);
+
+    --md-sys-color-primary-filled: var(--md-sys-color-primary);
+    --md-sys-color-primary-accent-end: color-mix(in srgb, var(--md-sys-color-primary) 76%, var(--md-sys-color-on-surface));
+    --md-sys-color-on-primary: #ffffff;
+    --md-sys-color-primary-container: color-mix(in srgb, var(--md-sys-color-primary) 13%, var(--md-sys-color-surface));
+    --md-sys-color-on-primary-container: color-mix(in srgb, var(--md-sys-color-primary) 64%, var(--md-sys-color-on-surface));
+
+    --md-sys-color-secondary: color-mix(in srgb, var(--md-sys-color-primary) 68%, var(--md-sys-color-on-surface-variant));
+    --md-sys-color-secondary-container: color-mix(in srgb, var(--md-sys-color-primary) 12%, var(--md-sys-color-surface-container-low));
+    --md-sys-color-on-secondary-container: var(--md-sys-color-on-primary-container);
+
+    --md-sys-color-tertiary: color-mix(in srgb, var(--md-sys-color-primary) 54%, var(--md-sys-color-on-surface-variant));
+    --md-sys-color-tertiary-container: color-mix(in srgb, var(--md-sys-color-tertiary) 13%, var(--md-sys-color-surface));
+    --md-sys-color-on-tertiary-container: color-mix(in srgb, var(--md-sys-color-tertiary) 62%, var(--md-sys-color-on-surface));
+
+    --md-sys-color-success: #15803d;
+    --md-sys-color-success-container: color-mix(in srgb, #16a34a 13%, var(--md-sys-color-surface));
+    --md-sys-color-on-success-container: #14532d;
+
+    --md-sys-color-warning: #b45309;
+    --md-sys-color-warning-container: color-mix(in srgb, #d97706 14%, var(--md-sys-color-surface));
+    --md-sys-color-on-warning-container: #78350f;
+
+    --md-sys-color-error: #dc2626;
+    --md-sys-color-error-container: color-mix(in srgb, #dc2626 13%, var(--md-sys-color-surface));
+    --md-sys-color-on-error-container: #7f1d1d;
+  }
+
+  ha-card.mode-dark {
+    --md-sys-color-primary: var(--primary-color, #7cacf8);
+    --md-surface-tint: color-mix(in srgb, var(--md-sys-color-primary) 24%, var(--md-sys-color-on-surface));
+    --md-sys-color-surface-container-lowest: color-mix(in srgb, var(--md-sys-color-surface) 94%, #000000 6%);
+    --md-sys-color-surface-container-low: color-mix(in srgb, var(--md-sys-color-surface) 95%, var(--md-surface-tint) 5%);
+    --md-sys-color-surface-container: color-mix(in srgb, var(--md-sys-color-surface) 91%, var(--md-surface-tint) 9%);
+    --md-sys-color-surface-container-high: color-mix(in srgb, var(--md-sys-color-surface) 86%, var(--md-surface-tint) 14%);
+    --md-sys-color-surface-container-highest: color-mix(in srgb, var(--md-sys-color-surface) 80%, var(--md-surface-tint) 20%);
+    --md-sys-color-outline: color-mix(in srgb, var(--md-sys-color-on-surface) 30%, transparent);
+    --md-sys-color-outline-variant: color-mix(in srgb, var(--md-sys-color-on-surface) 12%, transparent);
+
+    --md-sys-color-primary-filled: color-mix(in srgb, var(--md-sys-color-primary) 80%, #0b1220);
+    --md-sys-color-primary-accent-end: color-mix(in srgb, var(--md-sys-color-primary) 62%, #0b1220);
+    --md-sys-color-on-primary: #ffffff;
+    --md-sys-color-primary-container: color-mix(in srgb, var(--md-sys-color-primary) 18%, var(--md-sys-color-surface));
+    --md-sys-color-on-primary-container: color-mix(in srgb, var(--md-sys-color-primary) 42%, var(--md-sys-color-on-surface));
+
+    --md-sys-color-secondary: color-mix(in srgb, var(--md-sys-color-primary) 72%, var(--md-sys-color-on-surface-variant));
+    --md-sys-color-secondary-container: color-mix(in srgb, var(--md-sys-color-primary) 16%, var(--md-sys-color-surface-container));
+    --md-sys-color-on-secondary-container: var(--md-sys-color-on-primary-container);
+
+    --md-sys-color-tertiary: color-mix(in srgb, var(--md-sys-color-primary) 62%, var(--md-sys-color-on-surface-variant));
+    --md-sys-color-tertiary-container: color-mix(in srgb, var(--md-sys-color-tertiary) 18%, var(--md-sys-color-surface));
+    --md-sys-color-on-tertiary-container: color-mix(in srgb, var(--md-sys-color-tertiary) 45%, var(--md-sys-color-on-surface));
+
+    --md-sys-color-success: #34d399;
+    --md-sys-color-success-container: color-mix(in srgb, #10b981 18%, var(--md-sys-color-surface));
+    --md-sys-color-on-success-container: #86efac;
+
+    --md-sys-color-warning: #fbbf24;
+    --md-sys-color-warning-container: color-mix(in srgb, #f59e0b 18%, var(--md-sys-color-surface));
+    --md-sys-color-on-warning-container: #fde68a;
+
+    --md-sys-color-error: #f87171;
+    --md-sys-color-error-container: color-mix(in srgb, #ef4444 19%, var(--md-sys-color-surface));
+    --md-sys-color-on-error-container: #fecaca;
+  }
+
+  /* Curated Harmonious Color Theme Presets */
+  ha-card.mode-light.theme-zimaos {
+    --md-sys-color-primary: #0b57d0;
+    --md-sys-color-primary-filled: #0b57d0;
+    --md-sys-color-primary-accent-end: #0284c7;
+    --md-sys-color-tertiary: #0284c7;
+  }
+  ha-card.mode-dark.theme-zimaos {
+    --md-sys-color-primary: #6ea8fe;
+    --md-sys-color-primary-filled: #2563eb;
+    --md-sys-color-primary-accent-end: #0284c7;
+    --md-sys-color-tertiary: #38bdf8;
+  }
+  ha-card.mode-light.theme-teal {
+    --md-sys-color-primary: #0f766e;
+    --md-sys-color-primary-filled: #0f766e;
+    --md-sys-color-primary-accent-end: #0284c7;
+    --md-sys-color-tertiary: #0284c7;
+  }
+  ha-card.mode-dark.theme-teal {
+    --md-sys-color-primary: #2dd4bf;
+    --md-sys-color-primary-filled: #0d9488;
+    --md-sys-color-primary-accent-end: #0284c7;
+    --md-sys-color-tertiary: #38bdf8;
+  }
+  ha-card.mode-light.theme-violet {
+    --md-sys-color-primary: #6d28d9;
+    --md-sys-color-primary-filled: #6d28d9;
+    --md-sys-color-primary-accent-end: #4f46e5;
+    --md-sys-color-tertiary: #4f46e5;
+  }
+  ha-card.mode-dark.theme-violet {
+    --md-sys-color-primary: #a78bfa;
+    --md-sys-color-primary-filled: #7c3aed;
+    --md-sys-color-primary-accent-end: #4f46e5;
+    --md-sys-color-tertiary: #818cf8;
+  }
+  ha-card.mode-light.theme-amber {
+    --md-sys-color-primary: #b45309;
+    --md-sys-color-primary-filled: #b45309;
+    --md-sys-color-primary-accent-end: #c2410c;
+    --md-sys-color-tertiary: #d97706;
+  }
+  ha-card.mode-dark.theme-amber {
+    --md-sys-color-primary: #fbbf24;
+    --md-sys-color-primary-filled: #d97706;
+    --md-sys-color-primary-accent-end: #ea580c;
+    --md-sys-color-tertiary: #fb923c;
+  }
+  ha-card.mode-light.theme-rose {
+    --md-sys-color-primary: #be123c;
+    --md-sys-color-primary-filled: #be123c;
+    --md-sys-color-primary-accent-end: #9d174d;
+    --md-sys-color-tertiary: #db2777;
+  }
+  ha-card.mode-dark.theme-rose {
+    --md-sys-color-primary: #fb7185;
+    --md-sys-color-primary-filled: #e11d48;
+    --md-sys-color-primary-accent-end: #be185d;
+    --md-sys-color-tertiary: #f472b6;
+  }
+  ha-card.mode-light.theme-monochrome {
+    --md-sys-color-primary: #334155;
+    --md-sys-color-primary-filled: #1e293b;
+    --md-sys-color-primary-accent-end: #475569;
+    --md-sys-color-tertiary: #64748b;
+  }
+  ha-card.mode-dark.theme-monochrome {
+    --md-sys-color-primary: #cbd5e1;
+    --md-sys-color-primary-filled: #475569;
+    --md-sys-color-primary-accent-end: #334155;
+    --md-sys-color-tertiary: #94a3b8;
   }
 
   @keyframes zmM3Pulse { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.22); opacity: 0.55; } }
@@ -699,8 +871,8 @@ const CARD_CSS = `
     border-radius: var(--md-sys-shape-corner-full);
     font-size: 12px;
     font-weight: 700;
-    background: var(--md-sys-color-secondary-container);
-    color: var(--md-sys-color-on-secondary-container);
+    background: var(--md-sys-color-primary-container);
+    color: var(--md-sys-color-on-primary-container);
     animation: zmM3SpringIn 350ms var(--md-sys-motion-spring-fast-spatial);
   }
 
@@ -711,14 +883,18 @@ const CARD_CSS = `
     position: relative;
     border-radius: 28px;
     padding: 18px 20px;
-    background:
-      radial-gradient(circle at 92% 18%, color-mix(in srgb, var(--md-sys-color-tertiary-container) 70%, transparent), transparent 55%),
-      var(--md-sys-color-primary-container);
-    color: var(--md-sys-color-on-primary-container);
+    background: linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--md-sys-color-primary) 15%, var(--md-sys-color-surface-container-low)) 0%,
+      var(--md-sys-color-surface-container) 100%
+    );
+    border: 1px solid color-mix(in srgb, var(--md-sys-color-primary) 20%, var(--md-sys-color-outline-variant));
+    color: var(--md-sys-color-on-surface);
     overflow: hidden;
   }
   ha-card.is-offline .hero-card {
     background: var(--md-sys-color-error-container);
+    border-color: color-mix(in srgb, var(--md-sys-color-error) 35%, transparent);
     color: var(--md-sys-color-on-error-container);
   }
   .hero-top { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
@@ -728,10 +904,10 @@ const CARD_CSS = `
     display: inline-flex; align-items: center; gap: 6px; padding: 4px 11px;
     border-radius: var(--md-sys-shape-corner-full); font-size: 11px; font-weight: 800;
     background: var(--md-sys-color-surface-container-lowest);
-    color: var(--md-sys-color-on-secondary-container);
+    color: var(--md-sys-color-on-success-container);
   }
   .pill.offline { color: var(--md-sys-color-on-error-container); }
-  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--md-sys-color-secondary); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--md-sys-color-success); }
   .pill.offline .dot { background: var(--md-sys-color-error); }
   .pill.online .dot { animation: zmM3Pulse 2.4s ease-in-out infinite; }
 
@@ -791,8 +967,8 @@ const CARD_CSS = `
   }
   .tab-btn:active .m3-nav-pill { transform: scale(0.92); }
   .tab-btn.active .m3-nav-pill {
-    background: var(--md-sys-color-secondary-container);
-    color: var(--md-sys-color-on-secondary-container);
+    background: var(--md-sys-color-primary-container);
+    color: var(--md-sys-color-on-primary-container);
     animation: zmM3NavPillIn 350ms var(--md-sys-motion-spring-fast-spatial);
   }
   .m3-nav-lbl { font-size: 11.5px; font-weight: 700; line-height: 1.1; }
@@ -829,13 +1005,11 @@ const CARD_CSS = `
     flex: 1; border-radius: 24px; padding: 13px 15px;
     display: flex; flex-direction: column; justify-content: space-between; gap: 8px; min-width: 0;
   }
-  .bento-metric-card.mem {
-    background: var(--md-sys-color-secondary-container);
-    color: var(--md-sys-color-on-secondary-container);
-  }
+  .bento-metric-card.mem,
   .bento-metric-card.st {
-    background: var(--md-sys-color-tertiary-container);
-    color: var(--md-sys-color-on-tertiary-container);
+    background: var(--md-sys-color-surface-container);
+    color: var(--md-sys-color-on-surface-variant);
+    border: 1px solid var(--md-sys-color-outline-variant);
   }
   .bento-metric-card.warn { background: var(--md-sys-color-warning-container); color: var(--md-sys-color-on-warning-container); }
   .bento-metric-card.bad { background: var(--md-sys-color-error-container); color: var(--md-sys-color-on-error-container); }
@@ -906,7 +1080,8 @@ const CARD_CSS = `
     font-size: 10.5px; font-weight: 800;
   }
   .bridge-pill.alt {
-    background: var(--md-sys-color-tertiary-container); color: var(--md-sys-color-on-tertiary-container);
+    background: var(--md-sys-color-surface-container-highest);
+    color: var(--md-sys-color-on-surface);
   }
   .bridge-track { position: relative; flex: 1; height: 20px; min-width: 50px; overflow: hidden; display: flex; align-items: center; }
   .bridge-line { width: 540px; max-width: none; height: 20px; flex-shrink: 0; }
@@ -921,8 +1096,13 @@ const CARD_CSS = `
   .flow-card {
     border-radius: 20px; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; overflow: hidden;
   }
-  .flow-card.down { background: var(--md-sys-color-primary-container); }
-  .flow-card.up { background: var(--md-sys-color-tertiary-container); }
+  .flow-card.down,
+  .flow-card.up {
+    background: var(--md-sys-color-surface-container);
+    border: 1px solid var(--md-sys-color-outline-variant);
+  }
+  .flow-card.down .flow-lbl .ui-ico { color: var(--md-sys-color-primary); }
+  .flow-card.up .flow-lbl .ui-ico { color: var(--md-sys-color-tertiary); }
   .flow-head { display: flex; align-items: baseline; justify-content: space-between; gap: 4px; white-space: nowrap; }
   .flow-lbl { font-size: 11px; font-weight: 700; color: var(--md-sys-color-on-surface-variant); display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; }
   .flow-peak { font-size: 10px; font-weight: 700; color: var(--md-sys-color-on-surface-variant); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -942,7 +1122,7 @@ const CARD_CSS = `
   }
   .faceplate-badge {
     padding: 3px 11px; border-radius: var(--md-sys-shape-corner-full); font-size: 10.5px; font-weight: 800;
-    background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container);
+    background: var(--md-sys-color-success-container); color: var(--md-sys-color-on-success-container);
   }
   .faceplate-badge.bad { background: var(--md-sys-color-error-container); color: var(--md-sys-color-on-error-container); }
   .faceplate { display: grid; grid-template-columns: repeat(var(--bay-count, 3), minmax(0, 1fr)); gap: 8px; }
@@ -1002,15 +1182,26 @@ const CARD_CSS = `
   .stat-tile {
     position: relative; overflow: hidden;
     border-radius: 22px; padding: 12px 8px; text-align: center; cursor: pointer;
+    background: var(--md-sys-color-surface-container);
+    color: var(--md-sys-color-on-surface-variant);
+    border: 1px solid var(--md-sys-color-outline-variant);
     transition:
       transform 350ms var(--md-sys-motion-spring-fast-spatial),
-      border-radius 350ms var(--md-sys-motion-spring-fast-spatial);
+      border-radius 350ms var(--md-sys-motion-spring-fast-spatial),
+      background-color 200ms var(--md-sys-motion-spring-fast-effects),
+      border-color 200ms var(--md-sys-motion-spring-fast-effects);
   }
-  .stat-tile:nth-child(1) { background: var(--md-sys-color-primary-container); color: var(--md-sys-color-on-primary-container); }
-  .stat-tile:nth-child(2) { background: var(--md-sys-color-warning-container); color: var(--md-sys-color-on-warning-container); }
-  .stat-tile:nth-child(3) { background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
-  .stat-tile:nth-child(4) { background: var(--md-sys-color-tertiary-container); color: var(--md-sys-color-on-tertiary-container); }
-  .stat-tile:hover { transform: translateY(-3px); border-radius: 28px; }
+  .stat-tile:hover {
+    transform: translateY(-3px); border-radius: 28px;
+    background: var(--md-sys-color-primary-container);
+    color: var(--md-sys-color-on-primary-container);
+    border-color: color-mix(in srgb, var(--md-sys-color-primary) 40%, transparent);
+  }
+  .stat-tile.has-update {
+    background: var(--md-sys-color-warning-container);
+    color: var(--md-sys-color-on-warning-container);
+    border-color: color-mix(in srgb, var(--md-sys-color-warning) 30%, transparent);
+  }
   .stat-tile:active { transform: scale(0.94); border-radius: 14px; }
   .stat-num { font-size: 21px; font-weight: 800; line-height: 1.15; letter-spacing: -0.025em; color: var(--md-sys-color-on-surface); }
   .stat-lbl { font-size: 10.5px; font-weight: 700; opacity: 0.92; margin-top: 3px; }
@@ -1112,7 +1303,7 @@ const CARD_CSS = `
   .mini-btn.icon-only { padding: 7px; border-radius: 50%; }
   .mini-btn:hover { background: var(--md-sys-color-primary-container); color: var(--md-sys-color-on-primary-container); }
   .mini-btn:active { border-radius: 10px; transform: scale(0.93); }
-  .mini-btn.tonal { background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
+  .mini-btn.tonal { background: var(--md-sys-color-primary-container); color: var(--md-sys-color-on-primary-container); }
   .mini-btn.update { background: var(--md-sys-color-warning-container); color: var(--md-sys-color-on-warning-container); }
 
   /* Authentic @material/web <md-switch> Anatomy (52x32px) */
@@ -1149,7 +1340,7 @@ const CARD_CSS = `
   .tg-btn.on .tg-thumb {
     width: 24px; height: 24px;
     background: var(--md-sys-color-on-primary);
-    color: color-mix(in srgb, var(--md-sys-color-primary) 75%, #001d35);
+    color: var(--md-sys-color-primary-filled);
     transform: translateX(22px);
   }
   .tg-btn:active .tg-thumb { width: 28px; height: 28px; transform: translateX(0px); }
@@ -1169,7 +1360,7 @@ const CARD_CSS = `
     background: var(--md-sys-color-surface-container-highest);
     color: var(--md-sys-color-on-surface-variant);
   }
-  .badge.ok { background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
+  .badge.ok { background: var(--md-sys-color-success-container); color: var(--md-sys-color-on-success-container); }
   .badge.warn { background: var(--md-sys-color-warning-container); color: var(--md-sys-color-on-warning-container); }
   .badge.bad { background: var(--md-sys-color-error-container); color: var(--md-sys-color-on-error-container); }
 
@@ -1192,7 +1383,7 @@ const CARD_CSS = `
   .pill-btn:last-child { border-top-right-radius: var(--md-sys-shape-corner-full); border-bottom-right-radius: var(--md-sys-shape-corner-full); }
   .pill-btn:hover { filter: brightness(1.06); transform: translateY(-1px); }
   .pill-btn:active { border-radius: 12px; transform: scale(0.94); }
-  .pill-btn.tonal-alt { background: var(--md-sys-color-tertiary-container); color: var(--md-sys-color-on-tertiary-container); }
+  .pill-btn.tonal-alt { background: var(--md-sys-color-surface-container-highest); color: var(--md-sys-color-on-surface); }
   .pill-btn.danger-tonal { background: var(--md-sys-color-error-container); color: var(--md-sys-color-on-error-container); }
   .pill-btn.spinning .spin-ico { display: inline-flex; animation: zmM3Spin 0.7s linear infinite; }
   .pill-btn.danger-confirm {
@@ -1573,6 +1764,36 @@ class ZimaOSCard extends HTMLElement {
     return (d && d.systemInfo && d.systemInfo.attributes && d.systemInfo.attributes.entry_id) || "";
   }
 
+  _resolveThemeState() {
+    const colorTheme = COLOR_THEMES[this._config.color_theme] ? this._config.color_theme : "auto";
+    const themeMode = ["auto", "dark", "light"].includes(this._config.theme_mode) ? this._config.theme_mode : "auto";
+    let isDark = false;
+    if (themeMode === "dark") {
+      isDark = true;
+    } else if (themeMode === "light") {
+      isDark = false;
+    } else if (this._hass && this._hass.themes && typeof this._hass.themes.darkMode === "boolean") {
+      isDark = this._hass.themes.darkMode;
+    } else {
+      let lum = null;
+      if (typeof getComputedStyle === "function") {
+        try {
+          const cs = getComputedStyle(this);
+          const bg = cs.getPropertyValue("--ha-card-background") || cs.getPropertyValue("--card-background-color");
+          lum = _parseColorLuminance(bg);
+        } catch (_err) {
+          lum = null;
+        }
+      }
+      if (lum !== null) {
+        isDark = lum < 140;
+      } else if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
+        isDark = Boolean(window.matchMedia("(prefers-color-scheme: dark)").matches);
+      }
+    }
+    return { colorTheme, themeMode, isDark, explicit: themeMode !== "auto" };
+  }
+
   _render() {
     this._ensureShell();
     const data = this._discoverEntities();
@@ -1581,12 +1802,19 @@ class ZimaOSCard extends HTMLElement {
     const root = this.shadowRoot;
     const card = root.getElementById("card-root");
     const online = data.systemOnline ? data.systemOnline.state === "on" : true;
-    const classes = [];
+    const th = this._resolveThemeState();
+    const classes = [`mode-${th.isDark ? "dark" : "light"}`, `theme-${th.colorTheme}`];
+    if (th.explicit) classes.push("mode-explicit");
     if (this._config.compact) classes.push("compact");
     if (!online) classes.push("is-offline");
     if (this._config.animations === false) classes.push("no-anim");
     const nextClass = classes.join(" ");
     if (card.className !== nextClass) card.className = nextClass;
+    if (card.dataset) {
+      card.dataset.colorTheme = th.colorTheme;
+      card.dataset.themeMode = th.isDark ? "dark" : "light";
+      card.dataset.explicitMode = th.explicit ? "true" : "false";
+    }
 
     this._renderHeader(data);
     this._renderToast();
@@ -1726,7 +1954,7 @@ class ZimaOSCard extends HTMLElement {
     const fp = `${cpuPct}|${memPct}|${stPct}|${memSub}|${stSub}|${cpuSub}|${chips.map((c) => c[1]).join(",")}`;
     this._setSectionHtml("sec-resources", "resources", fp, () => {
       const cpuTone = cpuPct !== null && cpuPct > 85 ? "bad" : (cpuPct !== null && cpuPct > 70 ? "warn" : "primary");
-      const memTone = memPct !== null && memPct > 85 ? "bad" : (memPct !== null && memPct > 75 ? "warn" : "secondary");
+      const memTone = memPct !== null && memPct > 85 ? "bad" : (memPct !== null && memPct > 75 ? "warn" : "primary");
       const stTone = stPct !== null && stPct > 90 ? "bad" : (stPct !== null && stPct > 75 ? "warn" : "tertiary");
       const memCardCls = memTone === "bad" ? "bad" : (memTone === "warn" ? "warn" : "mem");
       const stCardCls = stTone === "bad" ? "bad" : (stTone === "warn" ? "warn" : "st");
@@ -1839,11 +2067,11 @@ class ZimaOSCard extends HTMLElement {
             const sel = this._selectedBayId === d.id;
             const ledColor = !ok
               ? "var(--md-sys-color-error)"
-              : (d.temperature && d.temperature >= 55 ? "var(--md-sys-color-warning)" : "var(--md-sys-color-secondary)");
+              : (d.temperature && d.temperature >= 55 ? "var(--md-sys-color-warning)" : "var(--md-sys-color-success)");
             const shapeKey = sel
               ? "cookie12_40"
               : (String(d.disk_type || "").toUpperCase() === "NVME" ? "clover4_40" : "squircle_40");
-            const toneClass = !ok ? "bad" : (sel ? "primary" : "secondary");
+            const toneClass = !ok ? "bad" : (sel ? "primary" : "neutral");
             return `
               <div class="bay-tile ${ok ? "" : "bad"} ${sel ? "selected" : ""}" data-action="inspect-bay" data-bay-id="${_esc(d.id)}">
                 <div class="bay-top">
@@ -1892,7 +2120,7 @@ class ZimaOSCard extends HTMLElement {
           <div class="stat-num">${running}/${totalApps}</div>
           <div class="stat-lbl">Aplikasi Aktif</div>
         </div>
-        <div class="stat-tile" data-action="jump-apps" data-filter="update">
+        <div class="stat-tile ${upgradable > 0 ? "has-update" : ""}" data-action="jump-apps" data-filter="update">
           <div class="stat-num">${upgradable}</div>
           <div class="stat-lbl">Update App</div>
         </div>
@@ -1975,7 +2203,7 @@ class ZimaOSCard extends HTMLElement {
 
         const leadingHtml = iconUrl
           ? `<img class="app-img-icon" src="${_esc(iconUrl)}" alt="" loading="lazy" />`
-          : _shapeIconBadgeHtml(running ? "clover4_40" : "squircle_40", mono, running ? "secondary" : "neutral");
+          : _shapeIconBadgeHtml(running ? "clover4_40" : "squircle_40", mono, running ? "primary" : "neutral");
 
         return `
           <div class="m3-seg-item app-row ${running ? "running" : ""} ${expanded ? "is-expanded" : ""}">
@@ -2053,7 +2281,7 @@ class ZimaOSCard extends HTMLElement {
             ${raids.map((r) => `
               <div class="m3-seg-item kv-seg">
                 <div class="kv-seg-left">
-                  ${_shapeIconBadgeHtml("squircle_40", _uiIconSvg("raid"), r.healthy !== false ? "secondary" : "bad")}
+                  ${_shapeIconBadgeHtml("squircle_40", _uiIconSvg("raid"), r.healthy !== false ? "primary" : "bad")}
                   <div>
                     <strong>${_esc(r.device || r.name)}</strong> (${_esc(r.level)})
                     <div class="kv-sub">
@@ -2101,7 +2329,7 @@ class ZimaOSCard extends HTMLElement {
             ${usbAutoOn !== null ? `
               <div class="m3-seg-item kv-seg">
                 <div class="kv-seg-left">
-                  ${_shapeIconBadgeHtml("squircle_40", _uiIconSvg("usb"), "tertiary")}
+                  ${_shapeIconBadgeHtml("squircle_40", _uiIconSvg("usb"), "primary")}
                   <span><strong>USB Auto-Mount Otomatis</strong></span>
                 </div>
                 ${_m3SwitchHtml(usbAutoOn, `data-action="toggle-switch" data-entity="${_esc(data.usbAutoMount.entity_id)}"`)}
@@ -2209,7 +2437,7 @@ class ZimaOSCard extends HTMLElement {
             ${vms.map((vm) => `
               <div class="m3-seg-item kv-seg">
                 <div class="kv-seg-left">
-                  ${_shapeIconBadgeHtml("squircle_40", _uiIconSvg("vm"), vm.running ? "secondary" : "neutral")}
+                  ${_shapeIconBadgeHtml("squircle_40", _uiIconSvg("vm"), vm.running ? "primary" : "neutral")}
                   <div>
                     <strong>${_esc(vm.name)}</strong>
                     <div class="kv-sub">${vm.cpu_cores || "?"} vCPU • ${vm.memory_mb || "?"} MB RAM</div>
@@ -2565,7 +2793,7 @@ class ZimaOSCardEditor extends HTMLElement {
         :host {
           display: block;
           --md-ed-primary: var(--primary-color, #0b57d0);
-          --md-ed-primary-filled: color-mix(in srgb, var(--md-ed-primary) 82%, #002847);
+          --md-ed-primary-filled: var(--md-ed-primary);
           --md-ed-surface: var(--ha-card-background, var(--card-background-color, #ffffff));
           --md-ed-text: var(--primary-text-color, #1d1b20);
           --md-ed-muted: var(--secondary-text-color, #49454f);
@@ -2593,6 +2821,12 @@ class ZimaOSCardEditor extends HTMLElement {
         .ed-field label {
           display: block; font-size: 11px; font-weight: 700; color: var(--md-ed-muted);
           margin-bottom: 3px; letter-spacing: 0.01em;
+        }
+        .ed-field label.ed-lbl-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+        .ed-swatch-dot {
+          width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; display: inline-block;
+          background: var(--md-ed-primary);
+          border: 1px solid color-mix(in srgb, var(--md-ed-text) 25%, transparent);
         }
         .ed-field:focus-within label { color: var(--md-ed-primary); }
         .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
@@ -2629,7 +2863,7 @@ class ZimaOSCardEditor extends HTMLElement {
         .chk.is-checked .ed-sw-track { background: var(--md-ed-primary-filled); border-color: var(--md-ed-primary-filled); }
         .chk.is-checked .ed-sw-thumb {
           width: 20px; height: 20px; background: #ffffff;
-          color: color-mix(in srgb, var(--md-ed-primary) 75%, #001d35);
+          color: var(--md-ed-primary);
           transform: translateX(20px);
         }
       </style>
@@ -2659,6 +2893,25 @@ class ZimaOSCardEditor extends HTMLElement {
               <option value="apps">Aplikasi</option>
               <option value="storage">Storage</option>
               <option value="system">Sistem</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="ed-field">
+            <label for="ed-color-theme" class="ed-lbl-row">
+              <span>Tema Warna</span>
+              <span class="ed-swatch-dot" id="ed-swatch-dot"></span>
+            </label>
+            <select id="ed-color-theme">
+              ${Object.entries(COLOR_THEMES).map(([k, v]) => `<option value="${_esc(k)}">${_esc(v.label)}</option>`).join("")}
+            </select>
+          </div>
+          <div class="ed-field">
+            <label for="ed-theme-mode">Mode Tema</label>
+            <select id="ed-theme-mode">
+              <option value="auto">Otomatis</option>
+              <option value="dark">Gelap</option>
+              <option value="light">Terang</option>
             </select>
           </div>
         </div>
@@ -2710,6 +2963,14 @@ class ZimaOSCardEditor extends HTMLElement {
     root.getElementById("ed-tab").addEventListener("change", (e) => {
       this._emit({ ...this._config, default_tab: e.target.value });
     });
+    root.getElementById("ed-color-theme").addEventListener("change", (e) => {
+      this._emit({ ...this._config, color_theme: e.target.value });
+      this._sync();
+    });
+    root.getElementById("ed-theme-mode").addEventListener("change", (e) => {
+      this._emit({ ...this._config, theme_mode: e.target.value });
+      this._sync();
+    });
     root.getElementById("ed-max").addEventListener("change", (e) => {
       this._emit({ ...this._config, max_apps: Math.max(1, Number(e.target.value || 12)) });
     });
@@ -2758,6 +3019,22 @@ class ZimaOSCardEditor extends HTMLElement {
     if (tabEl && active !== tabEl) {
       const nextTab = c.default_tab || "overview";
       if (tabEl.value !== nextTab) tabEl.value = nextTab;
+    }
+
+    const colorEl = root.getElementById("ed-color-theme");
+    const nextColor = COLOR_THEMES[c.color_theme] ? c.color_theme : "auto";
+    if (colorEl && active !== colorEl && colorEl.value !== nextColor) {
+      colorEl.value = nextColor;
+    }
+    const swatchEl = root.getElementById("ed-swatch-dot");
+    if (swatchEl && swatchEl.style) {
+      swatchEl.style.background = (COLOR_THEMES[nextColor] && COLOR_THEMES[nextColor].swatch) || "var(--md-ed-primary)";
+    }
+
+    const modeEl = root.getElementById("ed-theme-mode");
+    if (modeEl && active !== modeEl) {
+      const nextMode = ["auto", "dark", "light"].includes(c.theme_mode) ? c.theme_mode : "auto";
+      if (modeEl.value !== nextMode) modeEl.value = nextMode;
     }
 
     const maxEl = root.getElementById("ed-max");
