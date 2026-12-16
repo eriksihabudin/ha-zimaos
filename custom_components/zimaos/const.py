@@ -6,7 +6,7 @@ from homeassistant.const import Platform
 DOMAIN = "zimaos"
 MANUFACTURER = "IceWhale"
 DEFAULT_MODEL = "ZimaOS NAS"
-VERSION = "1.0.2"
+VERSION = "1.0.3"
 
 CONF_HOST = "host"
 CONF_PORT = "port"

@@ -10,7 +10,7 @@
 const DOMAIN = "zimaos";
 const CARD_TAG = "zimaos-card";
 const EDITOR_TAG = "zimaos-card-editor";
-const CARD_VERSION = "1.0.2";
+const CARD_VERSION = "1.0.3";
 
 const DEFAULT_CONFIG = {
   type: `custom:${CARD_TAG}`,
@@ -1056,7 +1056,7 @@ class ZimaOSCard extends HTMLElement {
             <div class="hdr-title">${_esc(title)}</div>
             <div class="hdr-sub">
               ${infoAttrs.model ? `<span class="hdr-chip">${_esc(infoAttrs.model)}</span>` : ""}
-              ${osVer && osVer !== "Unknown" ? `<span class="hdr-chip">v${_esc(osVer)}</span>` : ""}
+              ${osVer && osVer !== "Unknown" ? `<span class="hdr-chip">${_esc(String(osVer).startsWith("v") || String(osVer).startsWith("V") ? osVer : `v${osVer}`)}</span>` : ""}
               ${hasUpdate ? `<span class="hdr-chip warn">${_uiIconSvg("update")} Update Tersedia</span>` : ""}
               ${uptimeStr ? `<span class="hdr-chip">${_uiIconSvg("clock")} ${_esc(uptimeStr)}</span>` : ""}
             </div>

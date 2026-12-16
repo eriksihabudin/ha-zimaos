@@ -87,6 +87,60 @@ def _to_int(val: Any, default: int = 0) -> int:
         return default
 
 
+def _first_present(*values: Any) -> Any:
+    """Return the first value that is not None and not an empty string."""
+    for val in values:
+        if val is not None and val != "":
+            return val
+    return None
+
+
+def sanitize_hardware_model(value: Any) -> str:
+    """Validate and clean a hardware model string, rejecting shell stderr or OEM placeholders."""
+    if not isinstance(value, str):
+        return ""
+    text = value.strip()
+    if not text or "\n" in text or "\r" in text:
+        return ""
+    low = text.lower()
+    if any(
+        err in low
+        for err in (
+            "cat:",
+            "no such file",
+            "/proc/",
+            "/sys/",
+            "permission denied",
+            "command not found",
+            "error:",
+            "not found",
+        )
+    ):
+        return ""
+    if low in (
+        "unknown",
+        "none",
+        "n/a",
+        "default string",
+        "to be filled by o.e.m.",
+        "system product name",
+    ):
+        return ""
+    return text
+
+
+def _clean_version(value: Any) -> str:
+    """Extract and clean a version string from scalar or dict responses."""
+    if isinstance(value, dict):
+        value = value.get("version") or value.get("current_version") or ""
+    if value is None:
+        return ""
+    text = str(value).strip()
+    if text.lower() in ("", "unknown", "none", "null", "n/a"):
+        return ""
+    return text
+
+
 def extract_localized_title(raw_title: Any, fallback: str = "") -> str:
     """Extract a human-readable localized title from CasaOS/ZimaOS app metadata."""
     val = maybe_json(raw_title)
@@ -141,6 +195,20 @@ def normalize_utilization(raw: dict[str, Any] | None) -> dict[str, Any]:
     if mem_pct <= 0 and mem_total > 0 and mem_used > 0:
         mem_pct = (mem_used / mem_total) * 100.0
 
+    sys_usb_norm: list[Any]
+    if isinstance(usb_raw, list):
+        sys_usb_norm = usb_raw
+    elif isinstance(usb_raw, dict):
+        nested_usb = usb_raw.get("devices") if isinstance(usb_raw.get("devices"), list) else usb_raw.get("disks")
+        if isinstance(nested_usb, list):
+            sys_usb_norm = nested_usb
+        elif usb_raw and all(isinstance(v, dict) for v in usb_raw.values()):
+            sys_usb_norm = list(usb_raw.values())
+        else:
+            sys_usb_norm = []
+    else:
+        sys_usb_norm = []
+
     return {
         "cpu": {
             "percent": cpu_pct,
@@ -160,7 +228,7 @@ def normalize_utilization(raw: dict[str, Any] | None) -> dict[str, Any]:
         },
         "net": net_raw if isinstance(net_raw, list) else [],
         "sys_disk": disk_raw if isinstance(disk_raw, dict) else {},
-        "sys_usb": usb_raw if isinstance(usb_raw, list) else [],
+        "sys_usb": sys_usb_norm,
         "gpu": gpu_raw,
     }
 
@@ -250,20 +318,41 @@ def _parse_disk_health(val: Any) -> bool:
     return True
 
 
-def normalize_disks(raw_disks: list[Any] | None) -> list[dict[str, Any]]:
-    """Normalize physical disk telemetry from `/v1/disks` or `/v2/local_storage/disks`."""
+def normalize_disks(raw_disks: Any) -> list[dict[str, Any]]:
+    """Normalize physical disk telemetry from `/v2/local_storage/disk` or `/v1/disks`."""
+    if isinstance(raw_disks, dict):
+        items: list[Any] = []
+        for key in ("disks", "disk", "drives", "drive", "items", "data"):
+            if isinstance(raw_disks.get(key), list):
+                items = raw_disks[key]
+                break
+    elif isinstance(raw_disks, list):
+        items = raw_disks
+    else:
+        items = []
+
     disks: list[dict[str, Any]] = []
-    for idx, item in enumerate(raw_disks or []):
+    for idx, item in enumerate(items):
         if not isinstance(item, dict):
             continue
-        name = str(item.get("name") or item.get("disk_name") or f"disk{idx}")
-        path = str(item.get("path") or f"/dev/{name}")
-        size_bytes = _to_int(item.get("size"))
-        temp_val = _to_float(item.get("temperature"), 0.0)
+        raw_path = str(item.get("path") or item.get("device") or "").strip()
+        raw_name = str(item.get("name") or item.get("disk_name") or "").strip()
+        name = raw_name or (raw_path.rsplit("/", 1)[-1] if "/" in raw_path else "") or f"disk{idx}"
+        path = raw_path or f"/dev/{name}"
+        size_bytes = _to_int(item.get("size") or item.get("total_size") or item.get("capacity"))
+        smart = item.get("smart") if isinstance(item.get("smart"), dict) else {}
+        temp_val = _to_float(item.get("temperature") or item.get("temp") or smart.get("temperature"), 0.0)
         temp = int(round(temp_val)) if temp_val > 0 else None
-        health_raw = item.get("health")
+        if "health" in item:
+            health_raw = item["health"]
+        elif "smart_status" in item:
+            health_raw = item["smart_status"]
+        else:
+            health_raw = item.get("healthy", smart.get("health"))
         healthy = _parse_disk_health(health_raw)
-        disk_type = str(item.get("disk_type") or item.get("tran") or item.get("type") or "Disk").upper()
+        disk_type = str(
+            item.get("disk_type") or item.get("tran") or item.get("bus") or item.get("type") or "Disk"
+        ).upper()
         if disk_type == "SATA" and item.get("rota") is False:
             disk_type = "SSD"
         elif disk_type == "SATA" and item.get("rota") is True:
@@ -287,6 +376,33 @@ def normalize_disks(raw_disks: list[Any] | None) -> list[dict[str, Any]]:
             }
         )
     return disks
+
+
+def _extract_disks_from_storages(v2_storages: list[Any] | None) -> list[dict[str, Any]]:
+    """Fallback to extract member disks nested under `/v2/local_storage/storages`."""
+    candidates: list[dict[str, Any]] = []
+    seen_keys: set[str] = set()
+    for pool in v2_storages or []:
+        if not isinstance(pool, dict):
+            continue
+        for key in ("disks", "devices"):
+            nested = pool.get(key)
+            if not isinstance(nested, list):
+                continue
+            for item in nested:
+                if not isinstance(item, dict):
+                    continue
+                path_str = str(item.get("path") or item.get("device") or "").strip()
+                has_disk_meta = path_str.startswith("/dev/") or bool(item.get("serial") or item.get("model"))
+                if not has_disk_meta:
+                    continue
+                dedupe_key = path_str or str(item.get("serial") or item.get("name") or "")
+                if dedupe_key and dedupe_key in seen_keys:
+                    continue
+                if dedupe_key:
+                    seen_keys.add(dedupe_key)
+                candidates.append(item)
+    return normalize_disks(candidates)
 
 
 def normalize_storages(
@@ -349,12 +465,45 @@ def normalize_storages(
         name = str(item.get("name") or item.get("label") or mount or "Storage")
         path = str(item.get("path") or mount)
         fs_type = str(item.get("fs_type") or item.get("type") or "")
-        total_b = _to_float(item.get("total_size") or item.get("size"))
+        total_b = _to_float(item.get("total_size") or item.get("size") or item.get("total") or item.get("capacity"))
         used_b = _to_float(item.get("used_size") or item.get("used"))
-        free_b = _to_float(item.get("free_size") or item.get("avail"))
-        pct = _to_float(item.get("usage_percentage") or item.get("used_percent"))
+        free_b = _to_float(item.get("free_size") or item.get("avail") or item.get("available") or item.get("free"))
+        pct = _to_float(item.get("usage_percentage") or item.get("used_percent") or item.get("percent"))
         healthy = _parse_disk_health(item.get("health", True))
         is_sys = bool(item.get("is_system", mount == "/"))
+        if total_b <= 0 and used_b <= 0 and free_b <= 0:
+            children = item.get("children")
+            if isinstance(children, list) and children:
+                for child in children:
+                    if not isinstance(child, dict):
+                        continue
+                    c_mount = str(child.get("mount_point") or child.get("path") or "")
+                    c_name = str(child.get("label") or child.get("name") or name or c_mount or "Storage")
+                    c_path = str(child.get("path") or c_mount)
+                    c_fs = str(child.get("fs_type") or child.get("type") or fs_type)
+                    c_tot = _to_float(
+                        child.get("total_size") or child.get("size") or child.get("total") or child.get("capacity")
+                    )
+                    c_used = _to_float(child.get("used_size") or child.get("used"))
+                    c_free = _to_float(
+                        child.get("free_size") or child.get("avail") or child.get("available") or child.get("free")
+                    )
+                    c_pct = _to_float(child.get("usage_percentage") or child.get("used_percent") or child.get("percent"))
+                    if c_tot <= 0 and c_used <= 0 and c_free <= 0:
+                        continue
+                    _add_volume(
+                        c_name,
+                        c_mount,
+                        c_path,
+                        c_fs,
+                        c_tot,
+                        c_used,
+                        c_free,
+                        c_pct,
+                        _parse_disk_health(child.get("health", healthy)),
+                        bool(child.get("is_system", c_mount == "/")),
+                    )
+            continue
         _add_volume(name, mount, path, fs_type, total_b, used_b, free_b, pct, healthy, is_sys)
 
     for item in v1_list or []:
@@ -619,54 +768,151 @@ def normalize_gpu(raw_gpu: Any) -> dict[str, Any] | None:
     """Normalize optional GPU metrics from `/v2/zimaos/gpu` or utilization."""
     item: dict[str, Any] | None = None
     if isinstance(raw_gpu, dict):
-        if isinstance(raw_gpu.get("gpus"), list) and raw_gpu["gpus"]:
-            first = raw_gpu["gpus"][0]
-            item = first if isinstance(first, dict) else None
-        else:
+        matched_list_key = False
+        for key in ("gpus", "devices", "gpu_list", "cards", "items", "data"):
+            val = raw_gpu.get(key)
+            if isinstance(val, list):
+                matched_list_key = True
+                if not val:
+                    return None
+                item = next((x for x in val if isinstance(x, dict)), None)
+                break
+        if not matched_list_key:
             item = raw_gpu
-    elif isinstance(raw_gpu, list) and raw_gpu:
-        first = raw_gpu[0]
-        item = first if isinstance(first, dict) else None
+    elif isinstance(raw_gpu, list):
+        if not raw_gpu:
+            return None
+        item = next((x for x in raw_gpu if isinstance(x, dict)), None)
 
-    if not item:
+    if not isinstance(item, dict) or not item:
         return None
-    util = item.get("utilization") or item.get("usage") or item.get("gpu_util") or item.get("percent")
-    if util is None and not item.get("name") and not item.get("model"):
+
+    raw_name = str(item.get("name") or item.get("model") or "").strip()
+    name = "" if raw_name.lower() in ("", "none", "unknown", "n/a") else raw_name
+    if (item.get("count") == 0 or item.get("gpuCount") == 0) and not name:
         return None
+
+    util = _first_present(
+        item.get("utilization"),
+        item.get("usage"),
+        item.get("gpu_util"),
+        item.get("percent"),
+    )
+    if util is None and not name:
+        return None
+
+    raw_temp = _first_present(item.get("temperature"), item.get("temp"))
+    temp_val = _to_float(raw_temp, 0.0) if raw_temp is not None else 0.0
     return {
-        "name": str(item.get("name") or item.get("model") or "GPU"),
+        "name": name or "GPU",
         "usage_pct": round(_to_float(util), 1),
-        "temperature": round(_to_float(item.get("temperature") or item.get("temp")), 1)
-        if _to_float(item.get("temperature") or item.get("temp")) > 0
-        else None,
-        "memory_used_mb": _to_int(item.get("memory_used") or item.get("mem_used")),
-        "memory_total_mb": _to_int(item.get("memory_total") or item.get("mem_total")),
+        "temperature": round(temp_val, 1) if temp_val > 0 else None,
+        "memory_used_mb": _to_int(_first_present(item.get("memory_used"), item.get("mem_used"))),
+        "memory_total_mb": _to_int(_first_present(item.get("memory_total"), item.get("mem_total"))),
     }
 
 
 def normalize_ups(raw_ups: dict[str, Any] | None) -> dict[str, Any] | None:
     """Normalize optional UPS telemetry from `/v2/zimaos/ups/*`."""
-    if not raw_ups:
+    if not raw_ups or not isinstance(raw_ups, dict):
         return None
     status = raw_ups.get("status")
     devices = raw_ups.get("devices")
     st_obj: dict[str, Any] = status if isinstance(status, dict) else {}
-    dev_list = devices if isinstance(devices, list) else (
-        devices.get("devices", []) if isinstance(devices, dict) else []
-    )
+
+    dev_raw: list[Any] = []
+    if isinstance(devices, list):
+        dev_raw = devices
+    elif isinstance(devices, dict):
+        for key in ("devices", "ups", "list", "items", "data"):
+            val = devices.get(key)
+            if isinstance(val, list):
+                dev_raw = val
+                break
+    dev_list = [d for d in dev_raw if isinstance(d, dict) and d]
+
     if not st_obj and not dev_list:
         return None
-    first_dev = dev_list[0] if dev_list and isinstance(dev_list[0], dict) else {}
-    battery = st_obj.get("battery_charge") or st_obj.get("battery") or first_dev.get("battery")
-    state_str = str(st_obj.get("status") or first_dev.get("status") or "online").lower()
+    if not dev_list and any(
+        st_obj.get(k) is False for k in ("connected", "ups_connected", "present", "available", "enabled")
+    ):
+        return None
+
+    first_dev = dev_list[0] if dev_list else {}
+    battery = _first_present(
+        st_obj.get("battery_charge"),
+        st_obj.get("battery_percent"),
+        st_obj.get("battery"),
+        first_dev.get("battery_charge"),
+        first_dev.get("battery"),
+    )
+    load = _first_present(
+        st_obj.get("load"),
+        st_obj.get("ups_load"),
+        first_dev.get("load"),
+    )
+    runtime = _to_int(
+        _first_present(
+            st_obj.get("battery_runtime"),
+            st_obj.get("runtime"),
+            first_dev.get("battery_runtime"),
+        ),
+        0,
+    ) or None
+
+    ups_name_raw = str(
+        first_dev.get("name")
+        or first_dev.get("model")
+        or st_obj.get("model")
+        or st_obj.get("name")
+        or st_obj.get("ups_model")
+        or ""
+    ).strip()
+    ups_name = "" if ups_name_raw.lower() in ("", "none", "unknown", "n/a") else ups_name_raw
+
+    raw_state = str(
+        _first_present(
+            st_obj.get("status"),
+            st_obj.get("ups_status"),
+            st_obj.get("state"),
+            first_dev.get("status"),
+        )
+        or ""
+    ).strip().lower()
+
+    disconnected_states = (
+        "none",
+        "null",
+        "unknown",
+        "disconnected",
+        "not_connected",
+        "unavailable",
+        "no_ups",
+        "inactive",
+        "disabled",
+        "offline",
+    )
+    if (
+        not dev_list
+        and battery is None
+        and load is None
+        and runtime is None
+        and not ups_name
+        and (not raw_state or raw_state in disconnected_states)
+    ):
+        return None
+    if not dev_list and raw_state in ("disconnected", "not_connected", "unavailable", "no_ups") and battery is None:
+        return None
+
+    state_str = raw_state or "online"
     online = not any(x in state_str for x in ("ob", "on_battery", "offline", "disconnect"))
     return {
-        "name": str(first_dev.get("name") or first_dev.get("model") or st_obj.get("model") or "UPS"),
+        "name": ups_name or "UPS",
         "online": online,
         "status": state_str,
         "battery_pct": round(_to_float(battery), 1) if battery is not None else None,
-        "load_pct": round(_to_float(st_obj.get("load")), 1) if st_obj.get("load") is not None else None,
-        "runtime_sec": _to_int(st_obj.get("battery_runtime"), 0) or None,
+        "load_pct": round(_to_float(load), 1) if load is not None else None,
+        "runtime_sec": runtime,
     }
 
 
@@ -713,6 +959,35 @@ def normalize_usb_auto_mount(raw_val: Any) -> bool | None:
     if low in ("false", "off", "0", "disabled"):
         return False
     return None
+
+
+def _summarize_probe_value(
+    val: Any,
+    max_list: int = 3,
+    max_str: int = 160,
+    depth: int = 0,
+) -> Any:
+    """Summarize deeply nested or large probe responses for compact HA notifications."""
+    if isinstance(val, dict):
+        if depth > 4:
+            return "<object>"
+        return {
+            k: _summarize_probe_value(v, max_list=max_list, max_str=max_str, depth=depth + 1)
+            for k, v in val.items()
+        }
+    if isinstance(val, list):
+        if depth > 4:
+            return f"<list({len(val)})>"
+        items = [
+            _summarize_probe_value(item, max_list=max_list, max_str=max_str, depth=depth + 1)
+            for item in val[:max_list]
+        ]
+        if len(val) > max_list:
+            items.append(f"... (+{len(val) - max_list} more)")
+        return items
+    if isinstance(val, str) and len(val) > max_str:
+        return val[:max_str] + "..."
+    return val
 
 
 class ZimaOSCoordinator(DataUpdateCoordinator[dict[str, Any]]):
@@ -791,7 +1066,7 @@ class ZimaOSCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
         self._prev_net_counters = new_counters
 
-        disks = normalize_disks(disks_raw)
+        disks = normalize_disks(disks_raw) or _extract_disks_from_storages(v2_storages)
         volumes, storage_summary = normalize_storages(
             v2_storages,
             v1_storages,
@@ -817,34 +1092,56 @@ class ZimaOSCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         device = slow.get("device", {})
         ota = slow.get("ota", {})
 
+        dev_cpu = device.get("cpu") if isinstance(device.get("cpu"), dict) else {}
+        dev_cpu_model = sanitize_hardware_model(dev_cpu.get("model"))
+        if dev_cpu_model and len(dev_cpu_model) > len(str(util["cpu"].get("model") or "")):
+            util["cpu"]["model"] = dev_cpu_model
+        if util["cpu"]["cores"] <= 0:
+            dev_cores = _to_int(dev_cpu.get("cores") or dev_cpu.get("threads"), 0)
+            if dev_cores > 0:
+                util["cpu"]["cores"] = dev_cores
+
         ota_cur = ota.get("current", {}) if isinstance(ota, dict) else {}
         ota_lat = ota.get("latest", {}) if isinstance(ota, dict) else {}
 
-        os_version = str(
-            ota_cur.get("version")
-            or device.get("firmware_version")
-            or device.get("os_version")
-            or version.get("current_version")
-            or (version.get("version") if not isinstance(version.get("version"), dict) else version["version"].get("version"))
-            or ""
-        ).strip()
-        latest_version = str(
-            ota_lat.get("version")
-            or (version.get("version", {}).get("version") if isinstance(version.get("version"), dict) else "")
+        os_version = (
+            _clean_version(ota_cur.get("version"))
+            or _clean_version(device.get("os_version"))
+            or _clean_version(device.get("firmware_version"))
+            or _clean_version(device.get("version"))
+            or _clean_version(version.get("current_version"))
+            or _clean_version(version.get("version"))
+        )
+        latest_version = (
+            _clean_version(ota_lat.get("version"))
+            or (_clean_version(version.get("version")) if isinstance(version.get("version"), dict) else "")
             or os_version
-        ).strip()
+        )
+        ota_notice = str(ota.get("notice") or "").strip().lower() if isinstance(ota, dict) else ""
+        notice_has_update = ota_notice in ("normal-update", "important-update", "force-update")
+        os_cmp = os_version.lstrip("vV")
+        lat_cmp = latest_version.lstrip("vV")
         update_available = bool(
-            ota_lat.get("has_update")
+            notice_has_update
+            or ota_lat.get("has_update")
             or version.get("need_update")
-            or (os_version and latest_version and latest_version != os_version)
+            or (os_cmp and lat_cmp and lat_cmp != os_cmp)
         )
 
-        model = str(
-            device.get("model")
-            or hardware.get("drive_model")
+        model = (
+            sanitize_hardware_model(device.get("model"))
+            or sanitize_hardware_model(device.get("device_model"))
+            or sanitize_hardware_model(device.get("product_name"))
+            or sanitize_hardware_model(device.get("hardware_model"))
+            or sanitize_hardware_model(hardware.get("drive_model"))
             or DEFAULT_MODEL
-        ).strip() or DEFAULT_MODEL
-        hostname = str(device.get("hostname") or self.client.display_host).strip()
+        )
+        hostname = str(
+            device.get("hostname")
+            or device.get("device_name")
+            or device.get("name")
+            or self.client.display_host
+        ).strip()
         arch = str(device.get("arch") or hardware.get("arch") or "").strip()
         uptime_sec = _to_int(device.get("uptime"), 0)
 
@@ -959,7 +1256,12 @@ class ZimaOSCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             detail = "OK" if info.get("ok") else info.get("error", f"HTTP {status}")
             lines.append(f"- {icon} `{path}` (`{status}`): {detail}")
 
-        preview = json.dumps(redact_sensitive(report), indent=2, default=str)[:2500]
+        ok_payloads = {
+            path: _summarize_probe_value(redact_sensitive(info.get("data")))
+            for path, info in results.items()
+            if info.get("ok")
+        }
+        preview = json.dumps(ok_payloads, indent=2, default=str)[:6000]
         lines.extend(["", "```json", preview, "```"])
 
         persistent_notification.async_create(

@@ -40,6 +40,7 @@ from .const import (
     MIN_PORT,
     MIN_SCAN_INTERVAL,
 )
+from .coordinator import sanitize_hardware_model
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -61,12 +62,22 @@ async def _validate_connection(hass: HomeAssistant, data: dict[str, Any]) -> dic
     hardware = await client.get_hardware_info()
     version = await client.get_version_info()
 
-    model = str(
-        device.get("model") or hardware.get("drive_model") or DEFAULT_MODEL
-    ).strip() or DEFAULT_MODEL
-    hostname = str(device.get("hostname") or "").strip()
+    model = (
+        sanitize_hardware_model(device.get("model"))
+        or sanitize_hardware_model(device.get("device_model"))
+        or sanitize_hardware_model(device.get("product_name"))
+        or sanitize_hardware_model(device.get("hardware_model"))
+        or sanitize_hardware_model(hardware.get("drive_model"))
+        or DEFAULT_MODEL
+    )
+    hostname = str(device.get("hostname") or device.get("device_name") or "").strip()
     serial = str(device.get("serial_number") or "").strip()
-    os_ver = str(device.get("firmware_version") or version.get("current_version") or "").strip()
+    os_ver = str(
+        device.get("os_version")
+        or device.get("firmware_version")
+        or version.get("current_version")
+        or ""
+    ).strip()
 
     return {
         "model": model,

@@ -207,6 +207,64 @@ class TestZimaOSApiClient(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(hits.get("/v2/zimaos/gpu"), 2)
         self.assertEqual(report["results"]["/v1/sys/version"]["data"]["password"], "***REDACTED***")
 
+    async def test_v2_installer_ota_and_singular_disk_endpoints_and_fallbacks(self) -> None:
+        calls_v2: list[str] = []
+
+        def handler_v2(method: str, url: str, kwargs: dict[str, Any]) -> _FakeResponse:
+            path = url.split("192.168.1.100", 1)[1]
+            calls_v2.append(path)
+            if path == "/v1/users/login":
+                return _FakeResponse({"success": 200, "data": {"access_token": "tok"}})
+            if path == "/v2/installer/release/current":
+                return _FakeResponse({"data": {"version": "1.4.2", "release_note": "Initial"}})
+            if path == "/v2/installer/release/latest":
+                return _FakeResponse({"data": {"version": "1.4.2", "release_note": "Latest"}})
+            if path == "/v2/installer/status":
+                return _FakeResponse({"data": {"status": "idle"}})
+            if path == "/v2/installer/web/notice":
+                return _FakeResponse({"data": "no-update"})
+            if path == "/v2/local_storage/disk":
+                return _FakeResponse({"data": [{"name": "nvme0n1", "path": "/dev/nvme0n1", "size": 500_000_000_000}]})
+            return _FakeResponse({}, status=404)
+
+        client_v2 = ZimaOSClient("http://192.168.1.100", "admin", "pw", _FakeSession(handler_v2))
+        ota = await client_v2.get_ota_info()
+        disks = await client_v2.get_disks()
+        self.assertEqual(ota["current"]["version"], "1.4.2")
+        self.assertEqual(ota["latest"]["version"], "1.4.2")
+        self.assertEqual(ota["status"]["status"], "idle")
+        self.assertEqual(ota["notice"], "no-update")
+        self.assertEqual(len(disks), 1)
+        self.assertEqual(disks[0]["name"], "nvme0n1")
+        # Ensure /v2/installer/* and /v2/local_storage/disk were hit without falling back
+        self.assertNotIn("/v2/ota/release/current", calls_v2)
+        self.assertNotIn("/v2/local_storage/disks", calls_v2)
+        self.assertNotIn("/v1/disks", calls_v2)
+
+        calls_fb: list[str] = []
+
+        def handler_fb(method: str, url: str, kwargs: dict[str, Any]) -> _FakeResponse:
+            path = url.split("192.168.1.100", 1)[1]
+            calls_fb.append(path)
+            if path == "/v1/users/login":
+                return _FakeResponse({"success": 200, "data": {"access_token": "tok"}})
+            if path == "/v2/ota/release/current":
+                return _FakeResponse({"data": {"version": "1.3.0"}})
+            if path == "/v2/ota/release/latest":
+                return _FakeResponse({"data": {"version": "1.3.1"}})
+            if path == "/v1/disks":
+                return _FakeResponse({"data": [{"name": "sda", "path": "/dev/sda", "size": 1_000_000_000}]})
+            return _FakeResponse({}, status=404)
+
+        client_fb = ZimaOSClient("http://192.168.1.100", "admin", "pw", _FakeSession(handler_fb))
+        ota_fb = await client_fb.get_ota_info()
+        disks_fb = await client_fb.get_disks()
+        self.assertEqual(ota_fb["current"]["version"], "1.3.0")
+        self.assertEqual(ota_fb["latest"]["version"], "1.3.1")
+        self.assertEqual(disks_fb[0]["name"], "sda")
+        self.assertLess(calls_fb.index("/v2/local_storage/disk"), calls_fb.index("/v2/local_storage/disks"))
+        self.assertLess(calls_fb.index("/v2/local_storage/disks"), calls_fb.index("/v1/disks"))
+
 
 if __name__ == "__main__":
     unittest.main()

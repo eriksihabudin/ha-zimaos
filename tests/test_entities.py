@@ -121,6 +121,34 @@ class TestZimaOSEntitiesAndFlow(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("zima_min_raid_problem", uids)
         self.assertNotIn("zima_min_smb_shares", uids)
 
+    async def test_no_false_positive_gpu_or_ups_on_empty_200_responses(self) -> None:
+        hass = HomeAssistant()
+        entry = ConfigEntry(entry_id="zima_empty200", domain=DOMAIN, data={"host": "192.168.1.100"})
+        client = _StubClient()
+
+        async def empty_gpu_list(*args: Any, **kwargs: Any) -> list[Any]:
+            return []
+
+        async def disconnected_ups(*args: Any, **kwargs: Any) -> dict[str, Any]:
+            return {"status": {"connected": False}, "devices": []}
+
+        client.get_gpu_info = empty_gpu_list  # type: ignore[method-assign]
+        client.get_ups_info = disconnected_ups  # type: ignore[method-assign]
+
+        coord = ZimaOSCoordinator(hass, entry, client)
+        await coord.async_config_entry_first_refresh()
+        entry.runtime_data = coord
+
+        sensors: list[Any] = []
+        bins: list[Any] = []
+        await sensor.async_setup_entry(hass, entry, lambda items: sensors.extend(items))
+        await binary_sensor.async_setup_entry(hass, entry, lambda items: bins.extend(items))
+
+        uids = {e._attr_unique_id for e in (*sensors, *bins)}
+        self.assertNotIn("zima_empty200_gpu_usage", uids)
+        self.assertNotIn("zima_empty200_ups_battery", uids)
+        self.assertNotIn("zima_empty200_ups_online", uids)
+
     async def test_setup_services_unload_and_flows(self) -> None:
         hass = HomeAssistant()
         entry = ConfigEntry(

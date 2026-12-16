@@ -129,10 +129,22 @@ def normalize_host_candidates(host: str, port: int | None = None) -> tuple[str, 
 def _unwrap_data(body: Any) -> Any:
     """Extract `data` envelope if present, preserving raw value otherwise."""
     if isinstance(body, dict) and "data" in body and (
-        "success" in body or "message" in body or "code" in body
+        len(body) == 1 or "success" in body or "message" in body or "code" in body
     ):
         return body.get("data")
     return body
+
+
+def _extract_list(raw: Any, keys: tuple[str, ...]) -> list[Any]:
+    """Extract a list from raw list payloads or known dict wrapper keys."""
+    if isinstance(raw, list):
+        return raw
+    if isinstance(raw, dict):
+        for key in keys:
+            val = raw.get(key)
+            if isinstance(val, list):
+                return val
+    return []
 
 
 def _is_envelope_error(body: Any) -> tuple[bool, int | None, str]:
@@ -513,10 +525,20 @@ class ZimaOSClient:
         return res if isinstance(res, dict) else {}
 
     async def get_ota_info(self, *, force: bool = False) -> dict[str, Any]:
-        """Fetch ZimaOS OTA release & status info if available."""
-        current = await self._get_optional("/v2/ota/release/current", force=force)
-        latest = await self._get_optional("/v2/ota/release/latest", force=force)
-        status = await self._get_optional("/v2/ota/status", force=force)
+        """Fetch ZimaOS installer/OTA release and status info if available."""
+        current = await self._get_first_optional(
+            ("/v2/installer/release/current", "/v2/ota/release/current"),
+            force=force,
+        )
+        latest = await self._get_first_optional(
+            ("/v2/installer/release/latest", "/v2/installer/release", "/v2/ota/release/latest"),
+            force=force,
+        )
+        status = await self._get_first_optional(
+            ("/v2/installer/status", "/v2/ota/status"),
+            force=force,
+        )
+        notice = await self._get_optional("/v2/installer/web/notice", force=force)
         out: dict[str, Any] = {}
         if isinstance(current, dict):
             out["current"] = current
@@ -524,8 +546,12 @@ class ZimaOSClient:
             out["current"] = {"version": current.strip()}
         if isinstance(latest, dict):
             out["latest"] = latest
+        elif isinstance(latest, str) and latest.strip():
+            out["latest"] = {"version": latest.strip()}
         if isinstance(status, dict):
             out["status"] = status
+        if isinstance(notice, str) and notice.strip():
+            out["notice"] = notice.strip()
         return out
 
     async def get_gpu_info(self, *, force: bool = False) -> Any:
@@ -556,24 +582,20 @@ class ZimaOSClient:
     # ------------------------------------------------------------------
 
     async def get_disks(self, *, force: bool = False) -> list[Any]:
-        """Fetch physical disks from v1 or v2 local storage endpoints."""
-        res = await self._get_optional("/v1/disks", force=force)
-        if res is None:
-            res = await self._get_optional("/v2/local_storage/disks", force=force)
-        if isinstance(res, dict):
-            for key in ("disks", "drive", "drives", "items"):
-                if isinstance(res.get(key), list):
-                    return res[key]
-            return []
-        return res if isinstance(res, list) else []
+        """Fetch physical disks from v2 local storage or v1 fallback endpoints."""
+        res = await self._get_first_optional(
+            ("/v2/local_storage/disk", "/v2/local_storage/disks", "/v1/disks"),
+            force=force,
+        )
+        return _extract_list(res, ("disks", "disk", "drive", "drives", "items", "data"))
 
     async def get_storages(self, *, force: bool = False) -> tuple[list[Any], list[Any], Any]:
         """Fetch storage volumes from v2 local_storage, v1 storage, and mergerfs."""
         v2 = await self._get_optional("/v2/local_storage/storages", params={"all": "true"}, force=force)
         v1 = await self._get_optional("/v1/storage", params={"system": "show"}, force=force)
         merges = await self._get_optional("/v2/local_storage/merge", force=force)
-        v2_list = v2 if isinstance(v2, list) else (v2.get("storages", []) if isinstance(v2, dict) else [])
-        v1_list = v1 if isinstance(v1, list) else []
+        v2_list = _extract_list(v2, ("storages", "storage", "pools", "volumes", "items", "data"))
+        v1_list = _extract_list(v1, ("storages", "storage", "items", "data"))
         return v2_list, v1_list, merges
 
     async def get_raid(self, *, force: bool = False) -> Any:
@@ -717,33 +739,34 @@ class ZimaOSClient:
         base_url = await self.resolve_base_url()
         await self.ensure_authenticated()
         endpoints: tuple[tuple[str, dict[str, Any] | None], ...] = (
+            ("/v2/zimaos/device/info", None),
+            ("/v2/installer/release/current", None),
+            ("/v2/installer/release/latest", None),
+            ("/v2/installer/status", None),
+            ("/v2/installer/web/notice", None),
+            ("/v2/local_storage/disk", None),
+            ("/v2/local_storage/storages", {"all": "true"}),
+            ("/v2/local_storage/raid", {"all": "true"}),
+            ("/v2/app_management/web/appgrid", None),
+            ("/v2/app_management/apps/upgradable", None),
+            ("/v2/app_management/compose", None),
+            ("/v2/zimaos/gpu", None),
+            ("/v2/zimaos/ups/status", None),
+            ("/v2/zimaos/ups/devices", None),
+            ("/v2/virt_management/domain", None),
+            ("/v2/mod_management/modules", None),
+            ("/v2/share/list", None),
             ("/v1/users/status", None),
-            ("/v1/sys/version", None),
             ("/v1/sys/hardware", None),
             ("/v1/sys/utilization", None),
-            ("/v1/sys/debug", None),
+            ("/v1/container/usage", None),
+            ("/v1/sys/version", None),
             ("/v1/disks", None),
             ("/v1/disks/usb", None),
             ("/v1/storage", {"system": "show"}),
             ("/v1/usb/usb-auto-mount", None),
             ("/v1/samba/shares", None),
             ("/v1/samba/connections", None),
-            ("/v1/container/usage", None),
-            ("/v2/zimaos/device/info", None),
-            ("/v2/zimaos/device", None),
-            ("/v2/zimaos/gpu", None),
-            ("/v2/zimaos/ups/status", None),
-            ("/v2/zimaos/ups/devices", None),
-            ("/v2/ota/release/current", None),
-            ("/v2/ota/release/latest", None),
-            ("/v2/ota/status", None),
-            ("/v2/casaos/health/services", None),
-            ("/v2/local_storage/storages", {"all": "true"}),
-            ("/v2/local_storage/raid", {"all": "true"}),
-            ("/v2/local_storage/merge", None),
-            ("/v2/app_management/web/appgrid", None),
-            ("/v2/app_management/apps/upgradable", None),
-            ("/v2/virt_management/domain", None),
         )
         results: dict[str, Any] = {}
         for path, params in endpoints:

@@ -23,9 +23,12 @@ from custom_components.zimaos.coordinator import (  # noqa: E402
     extract_localized_title,
     normalize_apps,
     normalize_disks,
+    normalize_gpu,
     normalize_raids,
     normalize_storages,
+    normalize_ups,
     normalize_utilization,
+    sanitize_hardware_model,
 )
 
 
@@ -242,6 +245,131 @@ class TestZimaOSCoordinatorAndHelpers(unittest.IsolatedAsyncioTestCase):
         client.get_utilization = fail_rate  # type: ignore[method-assign]
         with self.assertRaises(UpdateFailed):
             await coord._async_update_data()
+
+    async def test_v103_sanitization_empty_200_guards_and_deep_probe_filter(self) -> None:
+        # Hardware model shell stderr & OEM placeholder filtering
+        self.assertEqual(
+            sanitize_hardware_model("cat: /proc/device-tree/model: No such file or directory\n"),
+            "",
+        )
+        self.assertEqual(sanitize_hardware_model("To Be Filled By O.E.M."), "")
+        self.assertEqual(sanitize_hardware_model("ZimaCube Pro\n"), "ZimaCube Pro")
+
+        # Empty/disconnected 200 OK GPU & UPS responses must return None
+        for empty_gpu in ([], {}, {"gpus": []}, {"devices": []}, {"count": 0}, {"gpuCount": 0, "name": "none"}):
+            self.assertIsNone(normalize_gpu(empty_gpu))
+        real_gpu = normalize_gpu({"name": "Intel iGPU", "utilization": 0})
+        self.assertIsNotNone(real_gpu)
+        assert real_gpu is not None
+        self.assertEqual(real_gpu["name"], "Intel iGPU")
+        self.assertEqual(real_gpu["usage_pct"], 0.0)
+
+        for empty_ups in (
+            {"status": {"connected": False}, "devices": []},
+            {"status": {"status": "disconnected"}, "devices": []},
+            {"status": {}, "devices": {"devices": []}},
+        ):
+            self.assertIsNone(normalize_ups(empty_ups))
+        real_ups = normalize_ups({"status": {"status": "OL", "battery_charge": 100}, "devices": [{"name": "CyberPower"}]})
+        self.assertIsNotNone(real_ups)
+        assert real_ups is not None
+        self.assertTrue(real_ups["online"])
+        self.assertEqual(real_ups["battery_pct"], 100.0)
+
+        # sys_usb empty dict normalizes cleanly to []
+        norm_usb = normalize_utilization({"cpu": {"percent": 5.0, "num": 4}, "mem": {"usedPercent": 20.0}, "sys_usb": {}})
+        self.assertEqual(norm_usb["sys_usb"], [])
+
+        # Nested storage disk fallback + phantom 0-byte volume skipping
+        vols, _ = normalize_storages(
+            [{"name": "Phantom", "mount_point": "/mnt/empty", "total_size": 0}],
+            None,
+            sys_disk={"size": 100 * 1024**3, "used": 20 * 1024**3, "avail": 80 * 1024**3, "health": True},
+        )
+        self.assertEqual(len(vols), 1)
+        self.assertEqual(vols[0]["mount_point"], "/")
+
+        # Coordinator handles x86 stderr drive_model, enriches CPU model, normalizes v prefix & deep probe filter
+        hass = HomeAssistant()
+        entry = ConfigEntry(data={"host": "192.168.1.100"})
+        client = _StubClient()
+
+        async def util_minimal() -> dict[str, Any]:
+            return {
+                "cpu": {"percent": 5.5, "num": 0, "model": "intel", "temperature": 48},
+                "mem": {"total": 8 * 1024**3, "used": 2 * 1024**3, "available": 6 * 1024**3, "usedPercent": 25.0},
+                "net": [{"name": "eth0", "bytesRecv": 1000, "bytesSent": 500, "state": "up", "time": 100}],
+                "sys_disk": {"size": 200 * 1024**3, "used": 50 * 1024**3, "avail": 150 * 1024**3, "health": True},
+                "sys_usb": {},
+            }
+
+        async def hw_stderr() -> dict[str, Any]:
+            return {"arch": "amd64", "drive_model": "cat: /proc/device-tree/model: No such file or directory\n"}
+
+        async def dev_x86() -> dict[str, Any]:
+            return {"cpu": {"model": "Intel Core N100", "cores": 4}, "os_version": "v1.4.2"}
+
+        async def ota_same_ver() -> dict[str, Any]:
+            return {"current": {"version": "1.4.2"}, "latest": {"version": "v1.4.2"}, "notice": "no-update"}
+
+        async def storages_with_disks() -> tuple[list[Any], list[Any], Any]:
+            return (
+                [
+                    {
+                        "name": "ZimaOS-HD",
+                        "mount_point": "/DATA",
+                        "total_size": 500 * 1024**3,
+                        "used_size": 100 * 1024**3,
+                        "free_size": 400 * 1024**3,
+                        "disks": [{"path": "/dev/nvme0n1", "model": "NVMe SSD", "size": 500 * 1024**3}],
+                    }
+                ],
+                [],
+                None,
+            )
+
+        async def empty_disks() -> list[Any]:
+            return []
+
+        async def probe_mixed() -> dict[str, Any]:
+            return {
+                "base_url": "http://192.168.1.100",
+                "results": {
+                    "/v1/sys/version": {"ok": False, "status": 404, "error": "Not Found"},
+                    "/v2/zimaos/device/info": {
+                        "ok": True,
+                        "status": 200,
+                        "data": {"os_version": "1.4.2", "token": "secret", "items": [1, 2, 3, 4, 5]},
+                    },
+                },
+            }
+
+        client.get_utilization = util_minimal  # type: ignore[method-assign]
+        client.get_hardware_info = hw_stderr  # type: ignore[method-assign]
+        client.get_device_info = dev_x86  # type: ignore[method-assign]
+        client.get_ota_info = ota_same_ver  # type: ignore[method-assign]
+        client.get_storages = storages_with_disks  # type: ignore[method-assign]
+        client.get_disks = empty_disks  # type: ignore[method-assign]
+        client.deep_probe = probe_mixed  # type: ignore[method-assign]
+
+        coord = ZimaOSCoordinator(hass, entry, client)
+        d = await coord._async_update_data()
+        self.assertEqual(d["system"]["model"], "ZimaOS NAS")
+        self.assertEqual(d["cpu"]["model"], "Intel Core N100")
+        self.assertEqual(d["cpu"]["cores"], 4)
+        self.assertFalse(d["system"]["update_available"])
+        self.assertEqual(d["system"]["os_version"], "1.4.2")
+        self.assertEqual(len(d["storage"]["disks"]), 1)
+        self.assertEqual(d["storage"]["disks"][0]["name"], "nvme0n1")
+
+        pn.notifications.clear()
+        await coord.async_deep_probe(hass)
+        msg = pn.notifications[0]["message"]
+        json_block = msg.split("```json\n", 1)[1].split("\n```", 1)[0]
+        self.assertNotIn("/v1/sys/version", json_block)
+        self.assertIn("/v2/zimaos/device/info", json_block)
+        self.assertIn("... (+2 more)", json_block)
+        self.assertIn("***REDACTED***", json_block)
 
 
 if __name__ == "__main__":
