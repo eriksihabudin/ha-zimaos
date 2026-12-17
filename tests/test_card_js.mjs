@@ -368,6 +368,13 @@ assert.ok(sr.getElementById("sec-storage").innerHTML.includes("Wear 2%"));
 const shadowStyle = sr.innerHTML;
 assert.ok(shadowStyle.includes("--md-sys-motion-spring-fast-spatial"));
 assert.ok(shadowStyle.includes("--md-sys-color-surface-container"));
+// v2.5.2: Header & card shell geometry parity with ha-ruijie-reyee-eg105g
+assert.ok(shadowStyle.includes("container-type: inline-size;"));
+assert.ok(shadowStyle.includes("padding: 15px;"));
+assert.ok(shadowStyle.includes("border-radius: 24px;\n    padding: 15px 16px;"));
+assert.ok(shadowStyle.includes("font-size: 20px;"));
+assert.ok(shadowStyle.includes("padding: 3px 9px; border-radius: var(--md-sys-shape-corner-small); font-size: 10.5px;"));
+assert.ok(shadowStyle.includes("width: 54px; height: 54px;"));
 assert.ok(sr.getElementById("sec-header").innerHTML.includes("nas-cookie-bg"));
 assert.ok(sr.getElementById("tab-bar").innerHTML.includes("m3-nav-pill"));
 assert.ok(sr.getElementById("sec-resources").innerHTML.includes("wavy-ring-arc"));

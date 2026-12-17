@@ -5,7 +5,7 @@
 # ZimaOS untuk Home Assistant
 
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg?style=for-the-badge)](https://github.com/hacs/integration)
-[![Version](https://img.shields.io/badge/Version-2.5.1-2ea44f.svg?style=for-the-badge)](https://github.com/eriksihabudin/ha-zimaos)
+[![Version](https://img.shields.io/badge/Version-2.5.2-2ea44f.svg?style=for-the-badge)](https://github.com/eriksihabudin/ha-zimaos)
 [![CI & HACS Validation](https://github.com/eriksihabudin/ha-zimaos/actions/workflows/ci.yml/badge.svg?style=for-the-badge)](https://github.com/eriksihabudin/ha-zimaos/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=for-the-badge)](LICENSE)
 
@@ -39,7 +39,7 @@ Integrasi **100% lokal** (*local polling*) untuk NAS **ZimaOS** (ZimaCube, ZimaB
 
 ---
 
-## 🧩 Struktur & Kategori Entitas Home Assistant (`v2.5.1`)
+## 🧩 Struktur & Kategori Entitas Home Assistant (`v2.5.2`)
 
 Entitas yang opsional (seperti suhu CPU jika hardware tidak melaporkannya, daya CPU RAPL, GPU, UPS, RAID, ZVM Virtual Machine, atau SMB) **hanya dibuat otomatis bila endpoint/hardware tersedia** agar dashboard bersih tanpa entitas `Unknown`. Bila aplikasi Docker atau disk dihapus dari ZimaOS, entitas terkait otomatis berubah menjadi `Unavailable`.
 
@@ -86,9 +86,10 @@ Integrasi ini otomatis mendaftarkan Lovelace Custom Card interaktif & **Visual E
 ### Cara Memasang Card
 1. Setelah install/update dan restart Home Assistant, lakukan **Hard Refresh (`Ctrl+Shift+R`)** pada browser atau bersihkan cache Companion App.
 2. Buka Dashboard → **Edit Dashboard** → **+ Add Card** → cari **`ZimaOS Command Center Card`**.
-3. *(Khusus mode Dashboard YAML manual strict)*: tambahkan resource `/zimaos/zimaos-card.js?v=2.5.1` dengan tipe `module`.
+3. *(Khusus mode Dashboard YAML manual strict)*: tambahkan resource `/zimaos/zimaos-card.js?v=2.5.2` dengan tipe `module`.
 
-### Fitur Utama Card (`v2.5.1` — Suhu & Daya CPU Terpadu di Gauge CPU + Kustomisasi Per-Chip)
+### Fitur Utama Card (`v2.5.2` — Hero Header Ringkas Proporsional + Telemetry CPU Terpadu)
+- **Geometri Hero Header Presisi (`ha-ruijie` Parity):** Banner header mengadopsi proporsi ramping M3 Expressive (`15px` padding luar card, radius banner `24px`, `15px 16px` padding banner, judul `20px`, chip `10.5px`, dan emblem cookie `54px`) agar ringkas dan selaras di grid/column Dashboard Home Assistant.
 - **Telemetry Suhu (`°C`) & Daya (`W`) Terpadu di Kotak Gauge CPU (`cpu_items`):** Informasi jumlah core, suhu CPU (`°C`, lengkap dengan indikator warna `warn`/`bad`), konsumsi daya CPU (`W`), serta frekuensi opsional (`freq`) kini menyatu langsung di dalam kotak **Gauge CPU** lengkap dengan aksi klik `hass-more-info` per metrik — sementara chip default di bawah *Sumber Daya NAS* menjadi bersih tanpa duplikasi (`disk_temp`, `gpu`, `ups`, `vms`).
 - **Kustomisasi Individual Semua Chip & Stat Tile (`header_items`, `cpu_items`, `resource_chips`, `stat_items`):** Seluruh **Chip Info Header** (**18 pilihan**), **Chip Gauge CPU** (**4 pilihan:** `cores`, `temp`, `power`, `freq`), **Chip Sensor & Hardware** di bawah *Sumber Daya NAS* (**16 pilihan chip**, termasuk `cpu_temp`, `cpu_power`, `disk_temp`, `gpu`, `ups`, `vms`, `cpu`, `memory`, `storage`, `storage_free`, `traffic`, `uptime`, `apps`, `smb`, `usb`, `ip`) serta **Tile Ringkasan Stat** (`apps`, `app_updates`, `pools`, `raid_usb`, `raid`, `usb`) kini bisa diklik on/off per item, diurutkan dengan *drag & drop*, atau di-reset/dikosongkan dengan tombol **`Default`** & **`Kosongkan`**.
 - **Mode Card Modular (`card_mode`) & Drag-and-Drop Dashboard HA:** Selain mode `full`, pilih bagian mana saja untuk dipasang terpisah (`header`, `resources`, `chips` khusus barisan chip sensor/hardware ringkas, `network`, `bays`, `stats`, `apps`, `storage`, `system`) dan seret bebas (*drag & drop*) ke mana saja di Grid / Sections Dashboard Home Assistant.

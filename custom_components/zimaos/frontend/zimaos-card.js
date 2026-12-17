@@ -1,5 +1,5 @@
 /**
- * ZimaOS Command Center Card & Visual Editor (v2.5.1)
+ * ZimaOS Command Center Card & Visual Editor (v2.5.2)
  * Complete Material Design 3 Expressive (m3.material.io) &
  * Material Web (material-components/material-web) ground-up architecture:
  * - Authentic M3 Neutral Surface Container hierarchy & Expressive color roles
@@ -15,7 +15,7 @@
 const DOMAIN = "zimaos";
 const CARD_TAG = "zimaos-card";
 const EDITOR_TAG = "zimaos-card-editor";
-const CARD_VERSION = "2.5.1";
+const CARD_VERSION = "2.5.2";
 
 const CARD_MODES = {
   full: "cmFull",
@@ -1563,17 +1563,19 @@ const CARD_CSS = `
     position: relative;
     overflow: hidden;
     overflow-anchor: none;
+    container-type: inline-size;
+    container-name: zmcard;
     background: var(--md-sys-color-surface);
     color: var(--md-sys-color-on-surface);
     border-radius: var(--ha-card-border-radius, var(--md-sys-shape-corner-extra-large));
-    padding: 18px;
+    padding: 15px;
     border: 1px solid var(--md-sys-color-outline-variant);
     box-shadow: 0 2px 12px -4px color-mix(in srgb, var(--md-sys-color-on-surface) 10%, transparent);
     box-sizing: border-box;
     font-variant-numeric: tabular-nums;
     font-family: "Roboto Flex", "Google Sans Flex", "Google Sans", var(--paper-font-body1_-_font-family, Roboto, "Segoe UI", "Liberation Sans", Arial, system-ui, sans-serif);
   }
-  .compact { padding: 14px; }
+  .compact { padding: 12px; }
   .hidden { display: none !important; }
   #tab-overview { display: flex; flex-direction: column; overflow-anchor: none; }
   .section { margin-top: 16px; position: relative; }
@@ -1657,8 +1659,8 @@ const CARD_CSS = `
    * ------------------------------------------------------------------ */
   .hero-card {
     position: relative;
-    border-radius: 28px;
-    padding: 18px 20px;
+    border-radius: 24px;
+    padding: 15px 16px;
     background: linear-gradient(
       135deg,
       color-mix(in srgb, var(--md-sys-color-primary) 15%, var(--md-sys-color-surface-container-low)) 0%,
@@ -1673,9 +1675,9 @@ const CARD_CSS = `
     border-color: color-mix(in srgb, var(--md-sys-color-error) 35%, transparent);
     color: var(--md-sys-color-on-error-container);
   }
-  .hero-top { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+  .hero-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
   .hero-meta { flex: 1; min-width: 0; }
-  .hero-eyebrow { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .hero-eyebrow { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
   .pill {
     display: inline-flex; align-items: center; gap: 6px; padding: 4px 11px;
     border-radius: var(--md-sys-shape-corner-full); font-size: 11px; font-weight: 800;
@@ -1691,14 +1693,14 @@ const CARD_CSS = `
   .pill.online .dot { animation: zmM3Pulse 2.4s ease-in-out infinite; }
 
   .hdr-title {
-    font-size: 22px; font-weight: 800; letter-spacing: -0.03em; line-height: 1.15;
+    font-size: 20px; font-weight: 800; letter-spacing: -0.03em; line-height: 1.15;
     color: var(--md-sys-color-on-surface);
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
-  .hdr-sub { margin-top: 8px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .hdr-sub { margin-top: 6px; display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
   .hdr-chip {
     display: inline-flex; align-items: center; gap: 4px;
-    padding: 4px 10px; border-radius: var(--md-sys-shape-corner-small); font-size: 11px; font-weight: 700;
+    padding: 3px 9px; border-radius: var(--md-sys-shape-corner-small); font-size: 10.5px; font-weight: 700;
     background: var(--md-sys-color-surface-container-lowest);
     color: var(--md-sys-color-on-surface-variant);
     border: none;
@@ -1711,17 +1713,17 @@ const CARD_CSS = `
   .hdr-chip.clickable:hover { background: var(--md-sys-color-primary-container); color: var(--md-sys-color-on-primary-container); }
   .hdr-chip.clickable:active { transform: scale(0.95); }
 
-  .nas-badge { width: 62px; height: 62px; flex-shrink: 0; overflow: visible; }
+  .nas-badge { width: 54px; height: 54px; flex-shrink: 0; overflow: visible; }
   .nas-cookie-bg { transform-origin: 31px 31px; animation: zmM3CookieSpin 30s linear infinite; }
 
   .hero-update-banner {
-    margin-top: 12px;
-    padding: 6px 12px;
+    margin-top: 8px;
+    padding: 5px 10px;
     border-radius: var(--md-sys-shape-corner-full);
     background: var(--md-sys-color-warning-container);
     color: var(--md-sys-color-on-warning-container);
     display: inline-flex; align-items: center; gap: 7px;
-    font-size: 11.5px; font-weight: 700;
+    font-size: 11px; font-weight: 700;
   }
   .is-clickable {
     cursor: pointer;

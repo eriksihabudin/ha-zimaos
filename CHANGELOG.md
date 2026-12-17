@@ -2,6 +2,16 @@
 
 Semua perubahan penting pada integrasi **ZimaOS** dan custom card **ZimaOS Command Center** didokumentasikan di berkas ini.
 
+## v2.5.2 — Penyelarasan Proporsi Hero Header & Layout Card (`ha-ruijie` Parity)
+
+### Pembaruan Utama (`v2.5.2`)
+
+#### Geometri Hero Header & Padding Card (`zimaos-card.js`)
+- **Proporsi Header Ringkas & Seragam dengan `ha-ruijie-reyee-eg105g`:** Menyelaraskan padding luar `ha-card` (`15px`, `.compact` `12px`, `container-type: inline-size`), radius & padding `.hero-card` (`24px`, `15px 16px`), jarak `.hero-top` (`10px`) dan `.hero-eyebrow` (`6px`), ukuran judul `.hdr-title` (`20px`), baris chip `.hdr-sub` (`margin-top: 6px; gap: 5px`), `.hdr-chip` (`3px 9px`, `10.5px`), emblem `.nas-badge` (`54px × 54px`), serta `.hero-update-banner` (`8px` atas, `5px 10px`, `11px`) agar identik tinggi dan kerapatannya di Dashboard Home Assistant.
+
+#### Dokumentasi, Versi & Screenshot (`2.5.2`)
+- **Sinkronisasi Metadata & Visual Preview:** Memperbarui versi di [`const.py`](custom_components/zimaos/const.py), [`manifest.json`](custom_components/zimaos/manifest.json), [`README.md`](README.md), [`docs/images/card-overview.png`](docs/images/card-overview.png), dan [`docs/images/card-light-editor.png`](docs/images/card-light-editor.png), serta menambah regresi uji di [`tests/test_card_js.mjs`](tests/test_card_js.mjs).
+
 ## v2.5.1 — Telemetry Suhu & Daya CPU Terpadu di Gauge CPU & Kustomisasi `cpu_items`
 
 ### Pembaruan Utama (`v2.5.1`)
