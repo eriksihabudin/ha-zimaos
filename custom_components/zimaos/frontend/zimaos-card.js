@@ -1,5 +1,5 @@
 /**
- * ZimaOS Command Center Card & Visual Editor (v2.3.0)
+ * ZimaOS Command Center Card & Visual Editor (v2.5.1)
  * Complete Material Design 3 Expressive (m3.material.io) &
  * Material Web (material-components/material-web) ground-up architecture:
  * - Authentic M3 Neutral Surface Container hierarchy & Expressive color roles
@@ -15,7 +15,7 @@
 const DOMAIN = "zimaos";
 const CARD_TAG = "zimaos-card";
 const EDITOR_TAG = "zimaos-card-editor";
-const CARD_VERSION = "2.5.0";
+const CARD_VERSION = "2.5.1";
 
 const CARD_MODES = {
   full: "cmFull",
@@ -68,7 +68,16 @@ const HEADER_CHIP_DEFS = [
 ];
 const _VALID_HEADER_ITEMS = new Set(HEADER_CHIP_DEFS.map(([k]) => k));
 
-const DEFAULT_RESOURCE_CHIPS = ["cpu_temp", "cpu_power", "disk_temp", "gpu", "ups", "vms"];
+const DEFAULT_CPU_ITEMS = ["cores", "temp", "power"];
+const CPU_CHIP_DEFS = [
+  ["cores", "ccCores"],
+  ["temp", "hcCpuTemp"],
+  ["power", "hcCpuPower"],
+  ["freq", "ccFreq"],
+];
+const _VALID_CPU_ITEMS = new Set(CPU_CHIP_DEFS.map(([k]) => k));
+
+const DEFAULT_RESOURCE_CHIPS = ["disk_temp", "gpu", "ups", "vms"];
 const RESOURCE_CHIP_DEFS = [
   ["cpu_temp", "hcCpuTemp"],
   ["cpu_power", "hcCpuPower"],
@@ -117,6 +126,7 @@ const DEFAULT_CONFIG = {
   show_header_status: true,
   show_header_icon: true,
   header_items: [...DEFAULT_HEADER_ITEMS],
+  cpu_items: [...DEFAULT_CPU_ITEMS],
   resource_chips: [...DEFAULT_RESOURCE_CHIPS],
   stat_items: [...DEFAULT_STAT_ITEMS],
   section_order: [...DEFAULT_SECTION_ORDER],
@@ -180,6 +190,7 @@ function _normalizeConfig(rawCfg) {
   if (!["overview", "apps", "storage", "system"].includes(cfg.default_tab)) cfg.default_tab = "overview";
 
   cfg.header_items = _dedupList(rawCfg && rawCfg.header_items, _VALID_HEADER_ITEMS, DEFAULT_HEADER_ITEMS);
+  cfg.cpu_items = _dedupList(rawCfg && rawCfg.cpu_items, _VALID_CPU_ITEMS, DEFAULT_CPU_ITEMS);
   cfg.resource_chips = _dedupList(rawCfg && rawCfg.resource_chips, _VALID_RESOURCE_CHIPS, DEFAULT_RESOURCE_CHIPS);
   cfg.stat_items = _dedupList(rawCfg && rawCfg.stat_items, _VALID_STAT_ITEMS, DEFAULT_STAT_ITEMS);
 
@@ -357,6 +368,8 @@ const I18N = {
     hcUsb: "Drive USB",
     hcArch: "Arsitektur",
     hcKernel: "Kernel Linux",
+    ccCores: "Jumlah Core",
+    ccFreq: "Frekuensi CPU",
     edTitle: "Judul Card (Opsional)",
     edTitlePh: "Otomatis dari perangkat ZimaOS",
     edDev: "Perangkat NAS ZimaOS",
@@ -373,6 +386,8 @@ const I18N = {
     edMaxApps: "Maksimal Aplikasi",
     edHdrChipsTitle: "Chip Info Header",
     edHdrChipsSub: "Klik untuk pilih & seret (drag & drop) untuk mengatur urutan chip pada header",
+    edCpuChipsTitle: "Chip Gauge CPU",
+    edCpuChipsSub: "Pilih & seret (drag & drop) info yang menyatu di dalam kotak Gauge CPU",
     edResChipsTitle: "Chip Sensor & Hardware",
     edResChipsSub: "Pilih & seret (drag & drop) chip di bawah Sumber Daya NAS atau mode Modular Chip",
     edStatChipsTitle: "Tile Ringkasan Stat",
@@ -549,6 +564,8 @@ const I18N = {
     hcUsb: "USB Drives",
     hcArch: "Architecture",
     hcKernel: "Linux Kernel",
+    ccCores: "CPU Cores",
+    ccFreq: "CPU Frequency",
     edTitle: "Card Title (Optional)",
     edTitlePh: "Auto from ZimaOS device",
     edDev: "ZimaOS NAS Device",
@@ -565,6 +582,8 @@ const I18N = {
     edMaxApps: "Max Apps Shown",
     edHdrChipsTitle: "Header Info Chips",
     edHdrChipsSub: "Click to toggle & drag & drop to reorder header chips",
+    edCpuChipsTitle: "CPU Gauge Chips",
+    edCpuChipsSub: "Toggle & drag & drop info unified inside the CPU Gauge tile",
     edResChipsTitle: "Sensor & Hardware Chips",
     edResChipsSub: "Toggle & drag & drop chips under NAS Resources or Modular Chips mode",
     edStatChipsTitle: "Quick Stat Tiles",
@@ -1758,22 +1777,52 @@ const CARD_CSS = `
     display: grid; grid-template-columns: 1.02fr 1fr; gap: 10px;
   }
   .bento-hero-cpu {
-    border-radius: 28px; padding: 14px;
+    border-radius: 28px; padding: 12px 10px;
     background: var(--md-sys-color-surface-container-low);
     border: 1px solid var(--md-sys-color-outline-variant);
-    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px;
     position: relative;
   }
-  .wavy-ring-wrap { position: relative; width: 112px; height: 112px; display: flex; align-items: center; justify-content: center; }
-  .wavy-ring-svg { width: 112px; height: 112px; display: block; }
+  .wavy-ring-wrap { position: relative; width: 104px; height: 104px; display: flex; align-items: center; justify-content: center; }
+  .wavy-ring-svg { width: 104px; height: 104px; display: block; }
   .wavy-ring-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; }
-  .wavy-ring-val { font-size: 26px; font-weight: 800; letter-spacing: -0.03em; line-height: 1; color: var(--md-sys-color-on-surface); }
-  .wavy-ring-lbl { font-size: 11.5px; font-weight: 700; color: var(--md-sys-color-on-surface-variant); margin-top: 3px; }
+  .wavy-ring-val { font-size: 25px; font-weight: 800; letter-spacing: -0.03em; line-height: 1; color: var(--md-sys-color-on-surface); }
+  .wavy-ring-lbl { font-size: 11px; font-weight: 700; color: var(--md-sys-color-on-surface-variant); margin-top: 3px; }
   .cpu-core-pill {
     padding: 3px 10px; border-radius: var(--md-sys-shape-corner-full);
     background: var(--md-sys-color-primary-container); color: var(--md-sys-color-on-primary-container);
-    font-size: 11px; font-weight: 700;
+    font-size: 11px; font-weight: 700; line-height: 1.25;
   }
+  .cpu-telemetry-row {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 5px;
+    max-width: 100%;
+  }
+  .cpu-meta-pill {
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 3px 9px; border-radius: var(--md-sys-shape-corner-full);
+    background: var(--md-sys-color-surface-container);
+    color: var(--md-sys-color-on-surface-variant);
+    border: none; font-family: inherit;
+    font-size: 10.5px; font-weight: 700; line-height: 1.25;
+    white-space: nowrap;
+  }
+  .cpu-meta-pill .ui-ico { width: 12px; height: 12px; vertical-align: 0; color: var(--md-sys-color-primary); opacity: 0.9; }
+  .cpu-meta-pill.warn { background: var(--md-sys-color-warning-container); color: var(--md-sys-color-on-warning-container); }
+  .cpu-meta-pill.warn .ui-ico { color: currentColor; opacity: 1; }
+  .cpu-meta-pill.bad { background: var(--md-sys-color-error-container); color: var(--md-sys-color-on-error-container); }
+  .cpu-meta-pill.bad .ui-ico { color: currentColor; opacity: 1; }
+  .cpu-meta-pill.clickable {
+    cursor: pointer; position: relative; overflow: hidden;
+    transition: transform 250ms var(--md-sys-motion-spring-fast-spatial), background-color 180ms ease, color 180ms ease, filter 150ms ease;
+  }
+  .cpu-meta-pill.clickable:hover { background: var(--md-sys-color-primary-container); color: var(--md-sys-color-on-primary-container); }
+  .cpu-meta-pill.clickable:hover .ui-ico { color: currentColor; opacity: 1; }
+  .cpu-meta-pill.warn.clickable:hover { background: var(--md-sys-color-warning-container); color: var(--md-sys-color-on-warning-container); filter: brightness(1.08); }
+  .cpu-meta-pill.bad.clickable:hover { background: var(--md-sys-color-error-container); color: var(--md-sys-color-on-error-container); filter: brightness(1.08); }
+  .cpu-meta-pill.clickable:active { transform: scale(0.95); }
+  .compact .bento-hero-cpu { padding: 10px 8px; gap: 5px; }
+  .compact .wavy-ring-wrap, .compact .wavy-ring-svg { width: 96px; height: 96px; }
+  .compact .wavy-ring-val { font-size: 23px; }
 
   .bento-stack { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
   .bento-metric-card {
@@ -2377,6 +2426,7 @@ class ZimaOSCard extends HTMLElement {
     return {
       ...DEFAULT_CONFIG,
       header_items: [...DEFAULT_HEADER_ITEMS],
+      cpu_items: [...DEFAULT_CPU_ITEMS],
       resource_chips: [...DEFAULT_RESOURCE_CHIPS],
       stat_items: [...DEFAULT_STAT_ITEMS],
       section_order: [...DEFAULT_SECTION_ORDER],
@@ -3263,25 +3313,77 @@ class ZimaOSCard extends HTMLElement {
     const memAttrs = (data.memoryUsage && data.memoryUsage.attributes) || {};
     const stAttrs = (data.storageUsage && data.storageUsage.attributes) || {};
     const cpuAttrs = (data.cpuUsage && data.cpuUsage.attributes) || {};
+    const infoAttrs = (data.systemInfo && data.systemInfo.attributes) || {};
 
     const memSub = (memAttrs.used_gb !== undefined && memAttrs.total_gb) ? `${memAttrs.used_gb}/${memAttrs.total_gb} GB` : "";
     const stSub = _fmtGbPair(stAttrs.used_gb, stAttrs.total_gb);
     const cpuSub = cpuAttrs.cores ? `${cpuAttrs.cores} ${_t(lang, "core")}` : "";
+    const cpuTemp = data.cpuTemp ? _num(data.cpuTemp.state) : _num(cpuAttrs.temperature);
+    const cpuPower = data.cpuPower ? _num(data.cpuPower.state) : _num(cpuAttrs.power_watts);
+    const rawCpuFreq = infoAttrs.cpu_frequency_ghz !== undefined ? infoAttrs.cpu_frequency_ghz : cpuAttrs.frequency;
+    const rawFreqStr = rawCpuFreq !== undefined && rawCpuFreq !== null ? String(rawCpuFreq).trim() : "";
+    const cpuFreq = rawFreqStr && !["unknown", "unavailable", "none", "null", "--", ""].includes(rawFreqStr.toLowerCase())
+      ? (/ghz|mhz/i.test(rawFreqStr) ? rawFreqStr : `${rawFreqStr} GHz`)
+      : "";
 
     const moreHint = _t(lang, "moreInfoHint");
     const cpuMore = _moreInfoAttrs(data.cpuUsage, moreHint);
+    const cpuTempMore = _moreInfoAttrs(data.cpuTemp || data.cpuUsage, moreHint);
+    const cpuPowerMore = _moreInfoAttrs(data.cpuPower || data.cpuUsage, moreHint);
+    const cpuFreqMore = _moreInfoAttrs(data.cpuUsage || data.systemInfo, moreHint);
     const memMore = _moreInfoAttrs(data.memoryUsage, moreHint);
     const stMore = _moreInfoAttrs(data.storageUsage, moreHint);
     const upMore = _moreInfoAttrs(data.uptime, moreHint);
     const hdrItems = Array.isArray(this._config.header_items) ? this._config.header_items : DEFAULT_HEADER_ITEMS;
     const resItems = Array.isArray(this._config.resource_chips) ? this._config.resource_chips : DEFAULT_RESOURCE_CHIPS;
+    const cpuItems = Array.isArray(this._config.cpu_items) ? this._config.cpu_items : DEFAULT_CPU_ITEMS;
     const showUptimeInRes = (this._config.card_mode === "resources" || this._config.show_header === false || !hdrItems.includes("uptime"))
       && !resItems.includes("uptime")
       && data.uptime
       && _fmtDuration(data.uptime.state, lang);
 
+    const cpuMetaTokens = [];
+    let corePillHtml = "";
+    const telemetryParts = [];
+    let coresIdx = -1;
+    let firstTelemetryIdx = -1;
+
+    cpuItems.forEach((key, idx) => {
+      if (key === "cores" && cpuSub) {
+        coresIdx = idx;
+        cpuMetaTokens.push(`cores:${cpuSub}`);
+        corePillHtml = `<span class="cpu-core-pill">${_esc(cpuSub)}</span>`;
+      } else if (key === "temp" && cpuTemp !== null) {
+        if (firstTelemetryIdx === -1) firstTelemetryIdx = idx;
+        const tempTone = cpuTemp >= 80 ? "bad" : (cpuTemp >= 70 ? "warn" : "");
+        cpuMetaTokens.push(`temp:${cpuTemp}:${tempTone}`);
+        telemetryParts.push(
+          `<button type="button" class="cpu-meta-pill${tempTone ? ` ${tempTone}` : ""}${cpuTempMore ? " clickable" : ""}" ${cpuTempMore}>${_uiIconSvg("temp")}<span>${_esc(cpuTemp)}°C</span></button>`
+        );
+      } else if (key === "power" && cpuPower !== null) {
+        if (firstTelemetryIdx === -1) firstTelemetryIdx = idx;
+        cpuMetaTokens.push(`power:${cpuPower}`);
+        telemetryParts.push(
+          `<button type="button" class="cpu-meta-pill${cpuPowerMore ? " clickable" : ""}" ${cpuPowerMore}>${_uiIconSvg("bolt")}<span>${_esc(cpuPower)}W</span></button>`
+        );
+      } else if (key === "freq" && cpuFreq) {
+        if (firstTelemetryIdx === -1) firstTelemetryIdx = idx;
+        cpuMetaTokens.push(`freq:${cpuFreq}`);
+        telemetryParts.push(
+          `<button type="button" class="cpu-meta-pill${cpuFreqMore ? " clickable" : ""}" ${cpuFreqMore}>${_uiIconSvg("cpu")}<span>${_esc(cpuFreq)}</span></button>`
+        );
+      }
+    });
+
+    const telemetryRowHtml = telemetryParts.length
+      ? `<div class="cpu-telemetry-row">${telemetryParts.join("")}</div>`
+      : "";
+    const cpuMetaHtml = (corePillHtml && telemetryRowHtml)
+      ? (coresIdx <= firstTelemetryIdx ? `${corePillHtml}${telemetryRowHtml}` : `${telemetryRowHtml}${corePillHtml}`)
+      : `${corePillHtml}${telemetryRowHtml}`;
+
     const chipRes = this._buildResourceChips(data, lang);
-    const fp = `${lang}|${cpuPct}|${memPct}|${stPct}|${memSub}|${stSub}|${cpuSub}|${showUptimeInRes || ""}|${chipRes.tokens.join(",")}`;
+    const fp = `${lang}|${cpuPct}|${memPct}|${stPct}|${memSub}|${stSub}|${cpuSub}|${cpuMetaTokens.join(",")}|${showUptimeInRes || ""}|${chipRes.tokens.join(",")}`;
     this._setSectionHtml("sec-resources", "resources", fp, () => {
       const cpuTone = cpuPct !== null && cpuPct > 85 ? "bad" : (cpuPct !== null && cpuPct > 70 ? "warn" : "primary");
       const memTone = memPct !== null && memPct > 85 ? "bad" : (memPct !== null && memPct > 75 ? "warn" : "primary");
@@ -3296,7 +3398,7 @@ class ZimaOSCard extends HTMLElement {
         <div class="bento-compute">
           <div class="bento-hero-cpu ${cpuMore ? "clickable-card is-clickable" : ""}" ${cpuMore}>
             ${_wavyCircularGaugeSvg(cpuPct, "CPU", cpuSub, cpuTone)}
-            ${cpuSub ? `<span class="cpu-core-pill">${_esc(cpuSub)}</span>` : ""}
+            ${cpuMetaHtml}
           </div>
           <div class="bento-stack">
             <div class="bento-metric-card ${memCardCls} ${memMore ? "clickable-card is-clickable" : ""}" ${memMore}>
@@ -4872,6 +4974,22 @@ class ZimaOSCardEditor extends HTMLElement {
           `).join("")}
         </div>
         <div class="ed-sec-head">
+          <div class="ed-sec-lbl" id="ed-lbl-cpu-chips">Chip Gauge CPU</div>
+          <div class="ed-sec-btns">
+            <button type="button" class="ed-mini-link" id="cpu-reset">Default</button>
+            <button type="button" class="ed-mini-link" id="cpu-clear">Kosongkan</button>
+          </div>
+        </div>
+        <div class="ed-sec-sub" id="ed-sub-cpu-chips">Pilih &amp; seret (drag &amp; drop) info yang menyatu di dalam kotak Gauge CPU</div>
+        <div class="ed-chip-grid" id="ed-cpu-chips">
+          ${CPU_CHIP_DEFS.map(([k, i18nKey]) => `
+            <button type="button" class="ed-chip" id="cpu-chip-${k}" data-cpu-item="${k}" draggable="true">
+              <span class="ed-chip-ico" id="cpu-chip-ico-${k}"></span>
+              <span id="cpu-chip-lbl-${k}">${_esc(_t("id", i18nKey))}</span>
+            </button>
+          `).join("")}
+        </div>
+        <div class="ed-sec-head">
           <div class="ed-sec-lbl" id="ed-lbl-res-chips">Chip Sensor &amp; Hardware</div>
           <div class="ed-sec-btns">
             <button type="button" class="ed-mini-link" id="res-reset">Default</button>
@@ -5018,6 +5136,7 @@ class ZimaOSCardEditor extends HTMLElement {
     });
 
     this._bindChipGroup(HEADER_CHIP_DEFS, "hdr", "header_items", DEFAULT_HEADER_ITEMS);
+    this._bindChipGroup(CPU_CHIP_DEFS, "cpu", "cpu_items", DEFAULT_CPU_ITEMS);
     this._bindChipGroup(RESOURCE_CHIP_DEFS, "res", "resource_chips", DEFAULT_RESOURCE_CHIPS);
     this._bindChipGroup(STAT_ITEM_DEFS, "stat", "stat_items", DEFAULT_STAT_ITEMS);
 
@@ -5085,12 +5204,16 @@ class ZimaOSCardEditor extends HTMLElement {
         "ed-lbl-max": _t(lang, "edMaxApps"),
         "ed-lbl-hdr-chips": _t(lang, "edHdrChipsTitle"),
         "ed-sub-hdr-chips": _t(lang, "edHdrChipsSub"),
+        "ed-lbl-cpu-chips": _t(lang, "edCpuChipsTitle"),
+        "ed-sub-cpu-chips": _t(lang, "edCpuChipsSub"),
         "ed-lbl-res-chips": _t(lang, "edResChipsTitle"),
         "ed-sub-res-chips": _t(lang, "edResChipsSub"),
         "ed-lbl-stat-chips": _t(lang, "edStatChipsTitle"),
         "ed-sub-stat-chips": _t(lang, "edStatChipsSub"),
         "hdr-reset": _t(lang, "btnChipDefault"),
         "hdr-clear": _t(lang, "btnChipClear"),
+        "cpu-reset": _t(lang, "btnChipDefault"),
+        "cpu-clear": _t(lang, "btnChipClear"),
         "res-reset": _t(lang, "btnChipDefault"),
         "res-clear": _t(lang, "btnChipClear"),
         "stat-reset": _t(lang, "btnChipDefault"),
@@ -5114,6 +5237,9 @@ class ZimaOSCardEditor extends HTMLElement {
       }
       for (const [hdrKey, i18nKey] of HEADER_CHIP_DEFS) {
         lblMap[`hdr-chip-lbl-${hdrKey}`] = _t(lang, i18nKey);
+      }
+      for (const [cpuKey, i18nKey] of CPU_CHIP_DEFS) {
+        lblMap[`cpu-chip-lbl-${cpuKey}`] = _t(lang, i18nKey);
       }
       for (const [resKey, i18nKey] of RESOURCE_CHIP_DEFS) {
         lblMap[`res-chip-lbl-${resKey}`] = _t(lang, i18nKey);
@@ -5225,9 +5351,11 @@ class ZimaOSCardEditor extends HTMLElement {
 
     const checkSvg = '<svg width="12" height="12" viewBox="0 0 24 24"><path d="M9.55 17.65 4.9 13l1.4-1.4 3.25 3.25 7.45-7.45 1.4 1.4-8.85 8.85Z" fill="currentColor"/></svg>';
     const hdrList = Array.isArray(c.header_items) ? c.header_items : DEFAULT_HEADER_ITEMS;
+    const cpuList = Array.isArray(c.cpu_items) ? c.cpu_items : DEFAULT_CPU_ITEMS;
     const resList = Array.isArray(c.resource_chips) ? c.resource_chips : DEFAULT_RESOURCE_CHIPS;
     const statList = Array.isArray(c.stat_items) ? c.stat_items : DEFAULT_STAT_ITEMS;
     this._syncChipGroup(HEADER_CHIP_DEFS, "hdr", hdrList, checkSvg);
+    this._syncChipGroup(CPU_CHIP_DEFS, "cpu", cpuList, checkSvg);
     this._syncChipGroup(RESOURCE_CHIP_DEFS, "res", resList, checkSvg);
     this._syncChipGroup(STAT_ITEM_DEFS, "stat", statList, checkSvg);
 

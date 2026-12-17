@@ -5,7 +5,7 @@
 # ZimaOS untuk Home Assistant
 
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg?style=for-the-badge)](https://github.com/hacs/integration)
-[![Version](https://img.shields.io/badge/Version-2.5.0-2ea44f.svg?style=for-the-badge)](https://github.com/eriksihabudin/ha-zimaos)
+[![Version](https://img.shields.io/badge/Version-2.5.1-2ea44f.svg?style=for-the-badge)](https://github.com/eriksihabudin/ha-zimaos)
 [![CI & HACS Validation](https://github.com/eriksihabudin/ha-zimaos/actions/workflows/ci.yml/badge.svg?style=for-the-badge)](https://github.com/eriksihabudin/ha-zimaos/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=for-the-badge)](LICENSE)
 
@@ -39,7 +39,7 @@ Integrasi **100% lokal** (*local polling*) untuk NAS **ZimaOS** (ZimaCube, ZimaB
 
 ---
 
-## 🧩 Struktur & Kategori Entitas Home Assistant (`v2.5.0`)
+## 🧩 Struktur & Kategori Entitas Home Assistant (`v2.5.1`)
 
 Entitas yang opsional (seperti suhu CPU jika hardware tidak melaporkannya, daya CPU RAPL, GPU, UPS, RAID, ZVM Virtual Machine, atau SMB) **hanya dibuat otomatis bila endpoint/hardware tersedia** agar dashboard bersih tanpa entitas `Unknown`. Bila aplikasi Docker atau disk dihapus dari ZimaOS, entitas terkait otomatis berubah menjadi `Unavailable`.
 
@@ -86,10 +86,11 @@ Integrasi ini otomatis mendaftarkan Lovelace Custom Card interaktif & **Visual E
 ### Cara Memasang Card
 1. Setelah install/update dan restart Home Assistant, lakukan **Hard Refresh (`Ctrl+Shift+R`)** pada browser atau bersihkan cache Companion App.
 2. Buka Dashboard → **Edit Dashboard** → **+ Add Card** → cari **`ZimaOS Command Center Card`**.
-3. *(Khusus mode Dashboard YAML manual strict)*: tambahkan resource `/zimaos/zimaos-card.js?v=2.5.0` dengan tipe `module`.
+3. *(Khusus mode Dashboard YAML manual strict)*: tambahkan resource `/zimaos/zimaos-card.js?v=2.5.1` dengan tipe `module`.
 
-### Fitur Utama Card (`v2.5.0` — Kustomisasi Individual Semua Chip & Card Modular Chip)
-- **Kustomisasi Individual Semua Chip & Stat Tile (`header_items`, `resource_chips`, `stat_items`):** Tidak hanya chip header, seluruh **Chip Sensor & Hardware** di bawah *Sumber Daya NAS* (**16 pilihan chip**, termasuk `cpu_temp`, `cpu_power`, `disk_temp`, `gpu`, `ups`, `vms`, `cpu`, `memory`, `storage`, `storage_free`, `traffic`, `uptime`, `apps`, `smb`, `usb`, `ip`) serta **Tile Ringkasan Stat** (`apps`, `app_updates`, `pools`, `raid_usb`, `raid`, `usb`) kini bisa diklik on/off per item, diurutkan dengan *drag & drop*, atau di-reset/dikosongkan dengan tombol **`Default`** & **`Kosongkan`**.
+### Fitur Utama Card (`v2.5.1` — Suhu & Daya CPU Terpadu di Gauge CPU + Kustomisasi Per-Chip)
+- **Telemetry Suhu (`°C`) & Daya (`W`) Terpadu di Kotak Gauge CPU (`cpu_items`):** Informasi jumlah core, suhu CPU (`°C`, lengkap dengan indikator warna `warn`/`bad`), konsumsi daya CPU (`W`), serta frekuensi opsional (`freq`) kini menyatu langsung di dalam kotak **Gauge CPU** lengkap dengan aksi klik `hass-more-info` per metrik — sementara chip default di bawah *Sumber Daya NAS* menjadi bersih tanpa duplikasi (`disk_temp`, `gpu`, `ups`, `vms`).
+- **Kustomisasi Individual Semua Chip & Stat Tile (`header_items`, `cpu_items`, `resource_chips`, `stat_items`):** Seluruh **Chip Info Header** (**18 pilihan**), **Chip Gauge CPU** (**4 pilihan:** `cores`, `temp`, `power`, `freq`), **Chip Sensor & Hardware** di bawah *Sumber Daya NAS* (**16 pilihan chip**, termasuk `cpu_temp`, `cpu_power`, `disk_temp`, `gpu`, `ups`, `vms`, `cpu`, `memory`, `storage`, `storage_free`, `traffic`, `uptime`, `apps`, `smb`, `usb`, `ip`) serta **Tile Ringkasan Stat** (`apps`, `app_updates`, `pools`, `raid_usb`, `raid`, `usb`) kini bisa diklik on/off per item, diurutkan dengan *drag & drop*, atau di-reset/dikosongkan dengan tombol **`Default`** & **`Kosongkan`**.
 - **Mode Card Modular (`card_mode`) & Drag-and-Drop Dashboard HA:** Selain mode `full`, pilih bagian mana saja untuk dipasang terpisah (`header`, `resources`, `chips` khusus barisan chip sensor/hardware ringkas, `network`, `bays`, `stats`, `apps`, `storage`, `system`) dan seret bebas (*drag & drop*) ke mana saja di Grid / Sections Dashboard Home Assistant.
 - **Drag & Drop Urutan Bagian & Chip Header (18 Pilihan Chip Header):** Atur urutan tampil bagian Ringkasan lewat *drag & drop* atau tombol `↑` / `↓`, pilih hingga **18 jenis chip real-time di header** (`model`, `version`, `uptime`, `ip`, `cpu`, `cpu_temp`, `cpu_power`, `memory`, `storage`, `storage_free`, `traffic`, `apps`, `disk_temp`, `gpu`, `ups`, `vms`, `arch`, `kernel`), serta kontrol elemen global dan tab (`show_header`, `show_header_status`, `show_header_icon`, `show_resources`, `show_network`, `show_storage`, `show_stats`, `show_apps`, `show_storage_tab`, `show_system`).
 - **Tap Kartu Metrik, Chip, Storage & Sistem → Grafik Riwayat HA (`hass-more-info`):** Klik langsung pill status **Online/Offline**, **Banner Update**, **Gauge CPU**, **Memori**, **Storage**, seluruh chip daya/suhu/GPU/UPS/VM, kartu **Download/Upload**, badge **S.M.A.R.T.**, bar **Volume/RAID/Disk**, baris **Host/GPU/UPS/VM** di tab Sistem, serta tombol **Riwayat** di detail aplikasi untuk membuka dialog grafik riwayat bawaan Home Assistant (atau salin **IP / Kernel / Hostname** ke clipboard dengan sekali klik).
@@ -124,9 +125,11 @@ header_items:
   - model
   - version
   - uptime
+cpu_items:
+  - cores
+  - temp
+  - power
 resource_chips:
-  - cpu_temp
-  - cpu_power
   - disk_temp
   - gpu
   - ups
@@ -169,7 +172,8 @@ max_apps: 12
 | `show_header_status` | `true` | Tampilkan pill status **Online/Offline** pada header. |
 | `show_header_icon` | `true` | Tampilkan emblem ikon ZimaOS pada header. |
 | `header_items` | `["model", "version", "uptime"]` | Daftar & urutan chip info pada header (`model`, `version`, `uptime`, `ip`, `cpu`, `cpu_temp`, `cpu_power`, `memory`, `storage`, `storage_free`, `traffic`, `apps`, `disk_temp`, `gpu`, `ups`, `vms`, `arch`, `kernel`). |
-| `resource_chips` | `["cpu_temp", "cpu_power", "disk_temp", "gpu", "ups", "vms"]` | Daftar & urutan chip di Sumber Daya NAS / mode `chips` (`cpu_temp`, `cpu_power`, `disk_temp`, `gpu`, `ups`, `vms`, `cpu`, `memory`, `storage`, `storage_free`, `traffic`, `uptime`, `apps`, `smb`, `usb`, `ip`). |
+| `cpu_items` | `["cores", "temp", "power"]` | Daftar & urutan chip telemetry yang menyatu di dalam kotak Gauge CPU (`cores`, `temp`, `power`, `freq`). |
+| `resource_chips` | `["disk_temp", "gpu", "ups", "vms"]` | Daftar & urutan chip di Sumber Daya NAS / mode `chips` (`cpu_temp`, `cpu_power`, `disk_temp`, `gpu`, `ups`, `vms`, `cpu`, `memory`, `storage`, `storage_free`, `traffic`, `uptime`, `apps`, `smb`, `usb`, `ip`). |
 | `stat_items` | `["apps", "app_updates", "pools", "raid_usb"]` | Daftar & urutan tile pada Ringkasan Stat (`apps`, `app_updates`, `pools`, `raid_usb`, `raid`, `usb`). |
 | `section_order` | `["resources", "network", "bays", "stats"]` | Urutan bagian pada tab Ringkasan (bisa diurutkan dengan *drag & drop* di Visual Editor). |
 | `show_resources` | `true` | Tampilkan gauge CPU, Memory, dan Storage. |

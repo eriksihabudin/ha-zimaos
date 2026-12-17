@@ -24,9 +24,11 @@ views:
           - uptime
           - cpu
           - cpu_power
+        cpu_items:
+          - cores
+          - temp
+          - power
         resource_chips:
-          - cpu_temp
-          - cpu_power
           - disk_temp
           - gpu
           - ups

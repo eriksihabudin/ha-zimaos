@@ -353,7 +353,10 @@ assert.ok(sr.getElementById("sec-system").innerHTML.includes("Intel Core i5-1240
 assert.ok(sr.getElementById("sec-system").innerHTML.includes("DDR5 • 4800 MT/s • 2 Slot"));
 assert.ok(sr.getElementById("sec-system").innerHTML.includes("Intel UHD 730"));
 assert.ok(sr.getElementById("sec-resources").innerHTML.includes("28%"));
-assert.ok(sr.getElementById("sec-resources").innerHTML.includes("CPU: 11.8W"));
+assert.ok(sr.getElementById("sec-resources").innerHTML.includes("cpu-meta-pill"));
+assert.ok(sr.getElementById("sec-resources").innerHTML.includes("11.8W"));
+assert.ok(sr.getElementById("sec-resources").innerHTML.includes('data-action="more-info" data-entity="sensor.z_cpu_power"'));
+assert.ok(!sr.getElementById("sec-resources").innerHTML.includes("CPU: 11.8W"));
 assert.ok(!sr.getElementById("sec-resources").innerHTML.includes("Unknown"));
 assert.ok(sr.getElementById("sec-network").innerHTML.includes("85.20"));
 assert.ok(sr.getElementById("sec-bays").innerHTML.includes("sda"));
@@ -838,8 +841,9 @@ modCard.hass = v24Hass;
 assert.ok(msr.getElementById("sec-header").innerHTML.includes('data-action="more-info" data-entity="sensor.z_apps"'));
 assert.ok(msr.getElementById("sec-header").innerHTML.includes('data-action="more-info" data-entity="sensor.z_cpu_power"'));
 
-// v2.5.0: Per-chip customization across Header (18 chips), Resource Chips (16 chips + modular chips card), and Stat Tiles (6 tiles)
-assert.deepEqual(stubCfg.resource_chips, ["cpu_temp", "cpu_power", "disk_temp", "gpu", "ups", "vms"]);
+// v2.5.0 & v2.5.1: Per-chip customization across Header (18 chips), CPU Gauge (4 chips), Resource Chips (16 chips + modular chips card), and Stat Tiles (6 tiles)
+assert.deepEqual(stubCfg.cpu_items, ["cores", "temp", "power"]);
+assert.deepEqual(stubCfg.resource_chips, ["disk_temp", "gpu", "ups", "vms"]);
 assert.deepEqual(stubCfg.stat_items, ["apps", "app_updates", "pools", "raid_usb"]);
 
 // 4 new header chips (storage_free, gpu, ups, vms)
@@ -964,16 +968,16 @@ assert.equal(chipEd.shadowRoot.getElementById("ed-opt-cm-chips").textContent, "M
 chipEd.shadowRoot.getElementById("res-chip-ip").dispatchEvent({ type: "click" });
 assert.ok(chipEdEvents.at(-1).resource_chips.includes("ip"));
 const resIpBtn = chipEd.shadowRoot.getElementById("res-chip-ip");
-const resTempBtn = chipEd.shadowRoot.getElementById("res-chip-cpu_temp");
+const resFirstBtn = chipEd.shadowRoot.getElementById("res-chip-disk_temp");
 resIpBtn.dispatchEvent({ type: "dragstart", dataTransfer: { setData() {} } });
-resTempBtn.dispatchEvent({ type: "drop", preventDefault() {} });
+resFirstBtn.dispatchEvent({ type: "drop", preventDefault() {} });
 assert.equal(chipEdEvents.at(-1).resource_chips[0], "ip");
 
 // Clear & Reset resource_chips, stat_items, and header_items
 chipEd.shadowRoot.getElementById("res-clear").dispatchEvent({ type: "click" });
 assert.deepEqual(chipEdEvents.at(-1).resource_chips, []);
 chipEd.shadowRoot.getElementById("res-reset").dispatchEvent({ type: "click" });
-assert.deepEqual(chipEdEvents.at(-1).resource_chips, ["cpu_temp", "cpu_power", "disk_temp", "gpu", "ups", "vms"]);
+assert.deepEqual(chipEdEvents.at(-1).resource_chips, ["disk_temp", "gpu", "ups", "vms"]);
 
 chipEd.shadowRoot.getElementById("stat-chip-raid").dispatchEvent({ type: "click" });
 assert.ok(chipEdEvents.at(-1).stat_items.includes("raid"));
@@ -986,7 +990,88 @@ chipEd.shadowRoot.getElementById("hdr-clear").dispatchEvent({ type: "click" });
 assert.deepEqual(chipEdEvents.at(-1).header_items, []);
 chipEd.shadowRoot.getElementById("hdr-reset").dispatchEvent({ type: "click" });
 assert.deepEqual(chipEdEvents.at(-1).header_items, ["model", "version", "uptime"]);
+
+// v2.5.1: Editor #ed-cpu-chips EN labels, toggle, drag & drop reorder, Clear & Default
+assert.equal(chipEd.shadowRoot.getElementById("ed-lbl-cpu-chips").textContent, "CPU Gauge Chips");
+assert.equal(chipEd.shadowRoot.getElementById("cpu-chip-lbl-cores").textContent, "CPU Cores");
+assert.equal(chipEd.shadowRoot.getElementById("cpu-chip-lbl-freq").textContent, "CPU Frequency");
+assert.equal(chipEd.shadowRoot.getElementById("cpu-clear").textContent, "Clear");
+assert.equal(chipEd.shadowRoot.getElementById("cpu-reset").textContent, "Default");
+
+chipEd.shadowRoot.getElementById("cpu-chip-freq").dispatchEvent({ type: "click" });
+assert.ok(chipEdEvents.at(-1).cpu_items.includes("freq"));
+const cpuFreqBtn = chipEd.shadowRoot.getElementById("cpu-chip-freq");
+const cpuCoresBtn = chipEd.shadowRoot.getElementById("cpu-chip-cores");
+cpuFreqBtn.dispatchEvent({ type: "dragstart", dataTransfer: { setData() {} } });
+cpuCoresBtn.dispatchEvent({ type: "drop", preventDefault() {} });
+assert.equal(chipEdEvents.at(-1).cpu_items[0], "freq");
+
+chipEd.shadowRoot.getElementById("cpu-clear").dispatchEvent({ type: "click" });
+assert.deepEqual(chipEdEvents.at(-1).cpu_items, []);
+chipEd.shadowRoot.getElementById("cpu-reset").dispatchEvent({ type: "click" });
+assert.deepEqual(chipEdEvents.at(-1).cpu_items, ["cores", "temp", "power"]);
 chipEd.disconnectedCallback();
+
+// v2.5.1: Unified CPU temperature & power inside .bento-hero-cpu, thermal tones, fingerprint updates & cpu_items ordering
+modCard.setConfig({ type: "custom:zimaos-card", card_mode: "resources", language: "id" });
+modCard.hass = v24Hass;
+const unifiedResHtml = msr.getElementById("sec-resources").innerHTML;
+assert.ok(unifiedResHtml.includes("cpu-core-pill"));
+assert.ok(unifiedResHtml.includes("8 Core"));
+assert.ok(unifiedResHtml.includes("cpu-telemetry-row"));
+assert.ok(unifiedResHtml.includes('data-entity="sensor.z_cpu_temp"'));
+assert.ok(unifiedResHtml.includes("46°C"));
+assert.ok(unifiedResHtml.includes('data-entity="sensor.z_cpu_power"'));
+assert.ok(unifiedResHtml.includes("11.8W"));
+assert.ok(!unifiedResHtml.includes("CPU: 46°C"));
+assert.ok(!unifiedResHtml.includes("CPU: 11.8W"));
+assert.ok(unifiedResHtml.includes("Disk Maks: 42°C"));
+
+// Thermal tone checks + live fingerprint updates with empty resource_chips
+modCard.setConfig({ type: "custom:zimaos-card", card_mode: "resources", resource_chips: [], language: "id" });
+modCard.hass = {
+  ...v24Hass,
+  states: {
+    ...v24Hass.states,
+    "sensor.z_cpu_temp": { ...v24Hass.states["sensor.z_cpu_temp"], state: "72" },
+  },
+};
+const warnResHtml = msr.getElementById("sec-resources").innerHTML;
+assert.ok(warnResHtml.includes("cpu-meta-pill warn"));
+assert.ok(warnResHtml.includes("72°C"));
+
+modCard.hass = {
+  ...v24Hass,
+  states: {
+    ...v24Hass.states,
+    "sensor.z_cpu_temp": { ...v24Hass.states["sensor.z_cpu_temp"], state: "84" },
+    "sensor.z_cpu_power": { ...v24Hass.states["sensor.z_cpu_power"], state: "19.4" },
+  },
+};
+const badResHtml = msr.getElementById("sec-resources").innerHTML;
+assert.ok(badResHtml.includes("cpu-meta-pill bad"));
+assert.ok(badResHtml.includes("84°C"));
+assert.ok(badResHtml.includes("19.4W"));
+
+// Custom cpu_items ordering & empty state
+modCard.setConfig({ type: "custom:zimaos-card", card_mode: "resources", cpu_items: ["power", "freq", "temp"], language: "id" });
+modCard.hass = v24Hass;
+const customCpuHtml = msr.getElementById("sec-resources").innerHTML;
+assert.ok(!customCpuHtml.includes("cpu-core-pill"));
+assert.ok(customCpuHtml.includes("4.40 GHz"));
+assert.ok(customCpuHtml.indexOf("11.8W") < customCpuHtml.indexOf("4.40 GHz"));
+assert.ok(customCpuHtml.indexOf("4.40 GHz") < customCpuHtml.indexOf("46°C"));
+
+modCard.setConfig({ type: "custom:zimaos-card", card_mode: "resources", cpu_items: ["temp", "power", "cores"], language: "id" });
+modCard.hass = v24Hass;
+const reversedCpuHtml = msr.getElementById("sec-resources").innerHTML;
+assert.ok(reversedCpuHtml.indexOf("cpu-telemetry-row") < reversedCpuHtml.indexOf("cpu-core-pill"));
+
+modCard.setConfig({ type: "custom:zimaos-card", card_mode: "resources", cpu_items: [], language: "id" });
+modCard.hass = v24Hass;
+const emptyCpuHtml = msr.getElementById("sec-resources").innerHTML;
+assert.ok(!emptyCpuHtml.includes("cpu-core-pill"));
+assert.ok(!emptyCpuHtml.includes("cpu-telemetry-row"));
 
 modCard.disconnectedCallback();
 card.disconnectedCallback();

@@ -2,6 +2,18 @@
 
 Semua perubahan penting pada integrasi **ZimaOS** dan custom card **ZimaOS Command Center** didokumentasikan di berkas ini.
 
+## v2.5.1 — Telemetry Suhu & Daya CPU Terpadu di Gauge CPU & Kustomisasi `cpu_items`
+
+### Pembaruan Utama (`v2.5.1`)
+
+#### Telemetry Terpadu pada Kotak Gauge CPU (`zimaos-card.js`)
+- **Suhu (`°C`) & Daya (`W`) Menyatu di Kotak Gauge CPU:** Pill **Core**, **Suhu CPU (`°C`)** (dengan status warna semantik `warn` ≥ 70°C / `bad` ≥ 80°C), **Daya CPU (`W`)**, serta **Frekuensi CPU** (`freq`, opsional) kini ditampilkan terpadu langsung di dalam `.bento-hero-cpu` — masing-masing interaktif (`hass-more-info`) dan tersinkronisasi penuh melalui fingerprint `#sec-resources`.
+- **Bersih Tanpa Duplikasi Default (`DEFAULT_RESOURCE_CHIPS`):** Mengeluarkan `cpu_temp` dan `cpu_power` dari daftar default `resource_chips` (`["disk_temp", "gpu", "ups", "vms"]`) agar tampilan default di bawah *Sumber Daya NAS* rapi tanpa duplikasi, namun tetap tersedia di Visual Editor bagi pengguna `card_mode: chips` atau kustomisasi tambahan.
+- **Kustomisasi Per-Chip Gauge CPU (`cpu_items`) di Visual Editor:** Menambahkan grup **Chip Gauge CPU** (`cores`, `temp`, `power`, `freq`) pada Visual Card Editor lengkap dengan klik toggle on/off, *drag & drop* pengurutan, tombol **Default** & **Kosongkan**, serta dukungan multi-bahasa ID/EN.
+
+#### Dokumentasi, Versi & Screenshot (`2.5.1`)
+- **Sinkronisasi Metadata, Dokumentasi & Visual Preview:** Memperbarui versi di [`const.py`](custom_components/zimaos/const.py), [`manifest.json`](custom_components/zimaos/manifest.json), [`examples/dashboard.yaml`](examples/dashboard.yaml), [`README.md`](README.md), [`docs/images/card-overview.png`](docs/images/card-overview.png), dan [`docs/images/card-light-editor.png`](docs/images/card-light-editor.png).
+
 ## v2.5.0 — Kustomisasi Individual Semua Chip (Header, Sensor Hardware, Stat Tile) & Card Modular Chip
 
 ### Pembaruan Utama (`v2.5.0`)
