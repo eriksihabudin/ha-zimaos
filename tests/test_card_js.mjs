@@ -838,6 +838,156 @@ modCard.hass = v24Hass;
 assert.ok(msr.getElementById("sec-header").innerHTML.includes('data-action="more-info" data-entity="sensor.z_apps"'));
 assert.ok(msr.getElementById("sec-header").innerHTML.includes('data-action="more-info" data-entity="sensor.z_cpu_power"'));
 
+// v2.5.0: Per-chip customization across Header (18 chips), Resource Chips (16 chips + modular chips card), and Stat Tiles (6 tiles)
+assert.deepEqual(stubCfg.resource_chips, ["cpu_temp", "cpu_power", "disk_temp", "gpu", "ups", "vms"]);
+assert.deepEqual(stubCfg.stat_items, ["apps", "app_updates", "pools", "raid_usb"]);
+
+// 4 new header chips (storage_free, gpu, ups, vms)
+modCard.setConfig({
+  type: "custom:zimaos-card",
+  card_mode: "header",
+  header_items: ["storage_free", "gpu", "ups", "vms"],
+  language: "id",
+});
+modCard.hass = v24Hass;
+const newHdrHtml = msr.getElementById("sec-header").innerHTML;
+assert.ok(newHdrHtml.includes("Bebas 2.15 TB"));
+assert.ok(newHdrHtml.includes("GPU 12%"));
+assert.ok(newHdrHtml.includes("UPS 100%"));
+assert.ok(newHdrHtml.includes("VM 1"));
+assert.ok(newHdrHtml.includes('data-action="more-info" data-entity="sensor.z_storage"'));
+assert.ok(newHdrHtml.includes('data-action="more-info" data-entity="sensor.z_gpu"'));
+assert.ok(newHdrHtml.includes('data-action="more-info" data-entity="sensor.z_ups_bat"'));
+assert.ok(newHdrHtml.includes('data-action="more-info" data-entity="sensor.z_vms"'));
+
+// Custom subset & order of resource_chips inside Resources card, empty resource_chips, and standalone card_mode: "chips"
+modCard.setConfig({
+  type: "custom:zimaos-card",
+  card_mode: "resources",
+  resource_chips: ["cpu_power", "storage_free", "ip"],
+  language: "id",
+});
+modCard.hass = v24Hass;
+const customResHtml = msr.getElementById("sec-resources").innerHTML;
+assert.ok(customResHtml.includes("CPU: 11.8W"));
+assert.ok(customResHtml.includes("Bebas: 2.15 TB"));
+assert.ok(customResHtml.includes('data-action="copy-text" data-value="192.168.1.100"'));
+assert.ok(!customResHtml.includes("CPU: 46°C"));
+assert.ok(!customResHtml.includes("Disk Maks: 42°C"));
+assert.ok(customResHtml.indexOf("CPU: 11.8W") < customResHtml.indexOf("Bebas: 2.15 TB"));
+assert.ok(customResHtml.indexOf("Bebas: 2.15 TB") < customResHtml.indexOf("192.168.1.100"));
+
+modCard.setConfig({ type: "custom:zimaos-card", card_mode: "resources", resource_chips: [] });
+modCard.hass = v24Hass;
+assert.ok(!msr.getElementById("sec-resources").innerHTML.includes("hw-chips"));
+
+modCard.setConfig({
+  type: "custom:zimaos-card",
+  card_mode: "chips",
+  resource_chips: [
+    "cpu_temp", "cpu_power", "disk_temp", "gpu", "ups", "vms",
+    "cpu", "memory", "storage", "storage_free", "traffic", "uptime",
+    "apps", "smb", "usb", "ip",
+  ],
+  language: "id",
+});
+modCard.hass = v24Hass;
+assert.equal(modCard.getCardSize(), 1);
+assert.deepEqual(modCard.getGridOptions(), { columns: 6, min_columns: 3, rows: 1, min_rows: 1 });
+assert.equal(msr.getElementById("tab-chips").classList.contains("hidden"), false);
+assert.equal(msr.getElementById("tab-overview").classList.contains("hidden"), true);
+const allChipsHtml = msr.getElementById("sec-chips").innerHTML;
+assert.ok(allChipsHtml.includes("hw-chips standalone"));
+for (const expectedChip of [
+  "CPU: 46°C", "CPU: 11.8W", "Disk Maks: 42°C", "GPU: 12%", "UPS: 100%", "VM Aktif: 1",
+  "CPU: 28%", "RAM: 52%", "Storage: 45%", "Bebas: 2.15 TB", "↓85.2 ↑14.6 Mbit/s",
+  "Uptime: 2j 0m", "Apps: 1/2", "SMB:", "USB: 0 Drive", "192.168.1.100",
+]) {
+  assert.ok(allChipsHtml.includes(expectedChip), `Missing modular chip: ${expectedChip}`);
+}
+modCard.setConfig({ type: "custom:zimaos-card", card_mode: "chips", resource_chips: [] });
+modCard.hass = v24Hass;
+assert.ok(msr.getElementById("sec-chips").innerHTML.includes("empty-msg"));
+
+// Custom stat_items subset, explicit raid + usb separation, and empty state in full vs modular stats
+modCard.setConfig({
+  type: "custom:zimaos-card",
+  card_mode: "full",
+  stat_items: ["apps", "usb"],
+  language: "id",
+});
+modCard.hass = v24Hass;
+const customStatHtml = msr.getElementById("sec-stats").innerHTML;
+assert.ok(customStatHtml.includes("--stat-cols:2"));
+assert.ok(customStatHtml.includes("Aplikasi Aktif"));
+assert.ok(customStatHtml.includes("Drive USB"));
+assert.ok(!customStatHtml.includes("Volume Pool"));
+
+modCard.setConfig({
+  type: "custom:zimaos-card",
+  card_mode: "stats",
+  stat_items: ["raid", "usb"],
+  language: "id",
+});
+modCard.hass = v24Hass;
+const sepStatHtml = msr.getElementById("sec-stats").innerHTML;
+assert.ok(sepStatHtml.includes("RAID Array"));
+assert.ok(sepStatHtml.includes("Drive USB"));
+
+modCard.setConfig({ type: "custom:zimaos-card", card_mode: "full", stat_items: [], language: "id" });
+modCard.hass = v24Hass;
+assert.equal(msr.getElementById("sec-stats").classList.contains("hidden"), true);
+modCard.setConfig({ type: "custom:zimaos-card", card_mode: "full", stat_items: ["pools"], language: "id" });
+modCard.hass = v24Hass;
+assert.equal(msr.getElementById("sec-stats").classList.contains("hidden"), false);
+assert.ok(msr.getElementById("sec-stats").innerHTML.includes("Volume Pool"));
+
+modCard.setConfig({ type: "custom:zimaos-card", card_mode: "stats", stat_items: [] });
+modCard.hass = v24Hass;
+assert.ok(msr.getElementById("sec-stats").innerHTML.includes("empty-msg"));
+
+// Editor v2.5.0: resource_chips & stat_items toggle, drag & drop reorder, Clear/Default buttons, EN i18n
+const chipEd = ZimaOSCard.getConfigElement();
+const chipEdEvents = [];
+chipEd.addEventListener("config-changed", (ev) => chipEdEvents.push(ev.detail.config));
+chipEd.hass = { language: "en", devices: mockHass.devices };
+chipEd.setConfig({ ...stubCfg, language: "en" });
+
+assert.equal(chipEd.shadowRoot.getElementById("ed-lbl-res-chips").textContent, "Sensor & Hardware Chips");
+assert.equal(chipEd.shadowRoot.getElementById("ed-lbl-stat-chips").textContent, "Quick Stat Tiles");
+assert.equal(chipEd.shadowRoot.getElementById("res-clear").textContent, "Clear");
+assert.equal(chipEd.shadowRoot.getElementById("res-reset").textContent, "Default");
+assert.equal(chipEd.shadowRoot.getElementById("res-chip-lbl-storage_free").textContent, "Free Storage");
+assert.equal(chipEd.shadowRoot.getElementById("ed-opt-cm-chips").textContent, "Modular: Sensor & Hardware Chips");
+
+// Toggle & drag-and-drop reorder resource_chips
+chipEd.shadowRoot.getElementById("res-chip-ip").dispatchEvent({ type: "click" });
+assert.ok(chipEdEvents.at(-1).resource_chips.includes("ip"));
+const resIpBtn = chipEd.shadowRoot.getElementById("res-chip-ip");
+const resTempBtn = chipEd.shadowRoot.getElementById("res-chip-cpu_temp");
+resIpBtn.dispatchEvent({ type: "dragstart", dataTransfer: { setData() {} } });
+resTempBtn.dispatchEvent({ type: "drop", preventDefault() {} });
+assert.equal(chipEdEvents.at(-1).resource_chips[0], "ip");
+
+// Clear & Reset resource_chips, stat_items, and header_items
+chipEd.shadowRoot.getElementById("res-clear").dispatchEvent({ type: "click" });
+assert.deepEqual(chipEdEvents.at(-1).resource_chips, []);
+chipEd.shadowRoot.getElementById("res-reset").dispatchEvent({ type: "click" });
+assert.deepEqual(chipEdEvents.at(-1).resource_chips, ["cpu_temp", "cpu_power", "disk_temp", "gpu", "ups", "vms"]);
+
+chipEd.shadowRoot.getElementById("stat-chip-raid").dispatchEvent({ type: "click" });
+assert.ok(chipEdEvents.at(-1).stat_items.includes("raid"));
+chipEd.shadowRoot.getElementById("stat-clear").dispatchEvent({ type: "click" });
+assert.deepEqual(chipEdEvents.at(-1).stat_items, []);
+chipEd.shadowRoot.getElementById("stat-reset").dispatchEvent({ type: "click" });
+assert.deepEqual(chipEdEvents.at(-1).stat_items, ["apps", "app_updates", "pools", "raid_usb"]);
+
+chipEd.shadowRoot.getElementById("hdr-clear").dispatchEvent({ type: "click" });
+assert.deepEqual(chipEdEvents.at(-1).header_items, []);
+chipEd.shadowRoot.getElementById("hdr-reset").dispatchEvent({ type: "click" });
+assert.deepEqual(chipEdEvents.at(-1).header_items, ["model", "version", "uptime"]);
+chipEd.disconnectedCallback();
+
 modCard.disconnectedCallback();
 card.disconnectedCallback();
 console.log("ALL ZIMAOS CARD JS TESTS PASSED");

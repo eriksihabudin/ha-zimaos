@@ -24,6 +24,18 @@ views:
           - uptime
           - cpu
           - cpu_power
+        resource_chips:
+          - cpu_temp
+          - cpu_power
+          - disk_temp
+          - gpu
+          - ups
+          - vms
+        stat_items:
+          - apps
+          - app_updates
+          - pools
+          - raid_usb
         section_order:
           - resources
           - network
@@ -67,6 +79,15 @@ views:
           - apps
       - type: custom:zimaos-card
         card_mode: resources
+      - type: custom:zimaos-card
+        card_mode: chips
+        resource_chips:
+          - cpu_temp
+          - cpu_power
+          - disk_temp
+          - memory
+          - storage_free
+          - ip
       - type: custom:zimaos-card
         card_mode: network
         network_style: fiber

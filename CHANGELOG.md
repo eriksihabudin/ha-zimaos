@@ -2,6 +2,19 @@
 
 Semua perubahan penting pada integrasi **ZimaOS** dan custom card **ZimaOS Command Center** didokumentasikan di berkas ini.
 
+## v2.5.0 — Kustomisasi Individual Semua Chip (Header, Sensor Hardware, Stat Tile) & Card Modular Chip
+
+### Pembaruan Utama (`v2.5.0`)
+
+#### Kustomisasi Penuh Per-Chip & Per-Tile (`zimaos-card.js`)
+- **Chip Sensor & Hardware Bisa Diatur Per-Individu (`resource_chips`):** Seluruh chip di bawah bagian **Sumber Daya NAS** kini dapat dinyalakan/dimatikan dan diurutkan per item via klik & *drag & drop* di Visual Editor — mendukung **16 pilihan chip** (`cpu_temp`, `cpu_power`, `disk_temp`, `gpu`, `ups`, `vms`, `cpu`, `memory`, `storage`, `storage_free`, `traffic`, `uptime`, `apps`, `smb`, `usb`, `ip`), lengkap dengan aksi klik grafik riwayat HA (`hass-more-info`) maupun salin cepat IP NAS.
+- **Mode Card Modular Baru (`card_mode: chips`):** Menambahkan mode modular khusus barisan chip sensor & hardware (`Modular: Chip Sensor & Hardware`) dengan `getCardSize() === 1` (`min_rows: 1`) sehingga barisan chip bisa dipisahkan menjadi widget mandiri di Dashboard Home Assistant.
+- **Tile Ringkasan Stat Dapat Dipilih & Diurutkan (`stat_items`):** Setiap kotak ringkasan (**Aplikasi Aktif**, **Update App**, **Volume Pool**, **RAID / USB (Otomatis)**, **RAID Array** terpisah, **Drive USB** terpisah) dapat dipilih, diseret untuk diurutkan ulang, atau disembunyikan seluruhnya (`--stat-cols` grid menyesuaikan jumlah tile aktif secara otomatis).
+- **Perluasan Chip Info Header (`header_items` → 18 Chip) & Aksi Cepat Editor:** Menambahkan 4 chip baru di header (`storage_free`, `gpu`, `ups`, `vms`) serta tombol **`Default`** & **`Kosongkan`** (`Clear`) di samping masing-masing grup chip (**Chip Info Header**, **Chip Sensor & Hardware**, dan **Tile Ringkasan Stat**) pada Visual Card Editor.
+
+#### Dokumentasi, Versi & Contoh Dashboard
+- **Sinkronisasi Versi & Dokumentasi (`2.5.0`):** Memperbarui versi di [`const.py`](custom_components/zimaos/const.py), [`manifest.json`](custom_components/zimaos/manifest.json), [`examples/dashboard.yaml`](examples/dashboard.yaml), [`README.md`](README.md), dan pratinjau Visual Editor.
+
 ## v2.4.0 — Card Modular, Drag & Drop Tata Letak, Kustomisasi Chip Header, Klik Riwayat & Stabilitas Editor
 
 ### Pembaruan Utama (`v2.4.0`)

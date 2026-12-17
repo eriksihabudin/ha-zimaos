@@ -15,12 +15,13 @@
 const DOMAIN = "zimaos";
 const CARD_TAG = "zimaos-card";
 const EDITOR_TAG = "zimaos-card-editor";
-const CARD_VERSION = "2.4.0";
+const CARD_VERSION = "2.5.0";
 
 const CARD_MODES = {
   full: "cmFull",
   header: "cmHeader",
   resources: "cmResources",
+  chips: "cmChips",
   network: "cmNetwork",
   bays: "cmBays",
   stats: "cmStats",
@@ -55,13 +56,49 @@ const HEADER_CHIP_DEFS = [
   ["cpu_power", "hcCpuPower"],
   ["memory", "hcMemory"],
   ["storage", "hcStorage"],
+  ["storage_free", "hcStorageFree"],
   ["traffic", "hcTraffic"],
   ["apps", "hcApps"],
   ["disk_temp", "hcDiskTemp"],
+  ["gpu", "hcGpu"],
+  ["ups", "hcUps"],
+  ["vms", "hcVms"],
   ["arch", "hcArch"],
   ["kernel", "hcKernel"],
 ];
 const _VALID_HEADER_ITEMS = new Set(HEADER_CHIP_DEFS.map(([k]) => k));
+
+const DEFAULT_RESOURCE_CHIPS = ["cpu_temp", "cpu_power", "disk_temp", "gpu", "ups", "vms"];
+const RESOURCE_CHIP_DEFS = [
+  ["cpu_temp", "hcCpuTemp"],
+  ["cpu_power", "hcCpuPower"],
+  ["disk_temp", "hcDiskTemp"],
+  ["gpu", "hcGpu"],
+  ["ups", "hcUps"],
+  ["vms", "hcVms"],
+  ["cpu", "hcCpu"],
+  ["memory", "hcMemory"],
+  ["storage", "hcStorage"],
+  ["storage_free", "hcStorageFree"],
+  ["traffic", "hcTraffic"],
+  ["uptime", "hcUptime"],
+  ["apps", "hcApps"],
+  ["smb", "hcSmb"],
+  ["usb", "hcUsb"],
+  ["ip", "hcIp"],
+];
+const _VALID_RESOURCE_CHIPS = new Set(RESOURCE_CHIP_DEFS.map(([k]) => k));
+
+const DEFAULT_STAT_ITEMS = ["apps", "app_updates", "pools", "raid_usb"];
+const STAT_ITEM_DEFS = [
+  ["apps", "statApps"],
+  ["app_updates", "statAppUpd"],
+  ["pools", "statPools"],
+  ["raid_usb", "statRaidUsb"],
+  ["raid", "statRaid"],
+  ["usb", "statUsb"],
+];
+const _VALID_STAT_ITEMS = new Set(STAT_ITEM_DEFS.map(([k]) => k));
 
 const DEFAULT_CONFIG = {
   type: `custom:${CARD_TAG}`,
@@ -80,6 +117,8 @@ const DEFAULT_CONFIG = {
   show_header_status: true,
   show_header_icon: true,
   header_items: [...DEFAULT_HEADER_ITEMS],
+  resource_chips: [...DEFAULT_RESOURCE_CHIPS],
+  stat_items: [...DEFAULT_STAT_ITEMS],
   section_order: [...DEFAULT_SECTION_ORDER],
   show_resources: true,
   show_network: true,
@@ -117,6 +156,18 @@ const NETWORK_SPEED_MODES = {
   off: "Statis",
 };
 
+function _dedupList(rawVal, validSet, fallback) {
+  if (!Array.isArray(rawVal)) return [...fallback];
+  const out = [];
+  for (const rawItem of rawVal) {
+    const k = String(rawItem || "").trim();
+    if (validSet.has(k) && !out.includes(k)) {
+      out.push(k);
+    }
+  }
+  return out;
+}
+
 function _normalizeConfig(rawCfg) {
   const cfg = { ...DEFAULT_CONFIG, ...(rawCfg || {}) };
   if (!CARD_MODES[cfg.card_mode]) cfg.card_mode = "full";
@@ -128,27 +179,12 @@ function _normalizeConfig(rawCfg) {
   cfg.layout = cfg.layout === "stacked" ? "stacked" : "tabbed";
   if (!["overview", "apps", "storage", "system"].includes(cfg.default_tab)) cfg.default_tab = "overview";
 
-  if (rawCfg && Array.isArray(rawCfg.header_items)) {
-    const dedup = [];
-    for (const rawItem of rawCfg.header_items) {
-      const k = String(rawItem || "").trim();
-      if (_VALID_HEADER_ITEMS.has(k) && !dedup.includes(k)) {
-        dedup.push(k);
-      }
-    }
-    cfg.header_items = dedup;
-  } else {
-    cfg.header_items = [...DEFAULT_HEADER_ITEMS];
-  }
+  cfg.header_items = _dedupList(rawCfg && rawCfg.header_items, _VALID_HEADER_ITEMS, DEFAULT_HEADER_ITEMS);
+  cfg.resource_chips = _dedupList(rawCfg && rawCfg.resource_chips, _VALID_RESOURCE_CHIPS, DEFAULT_RESOURCE_CHIPS);
+  cfg.stat_items = _dedupList(rawCfg && rawCfg.stat_items, _VALID_STAT_ITEMS, DEFAULT_STAT_ITEMS);
 
   if (rawCfg && Array.isArray(rawCfg.section_order)) {
-    const order = [];
-    for (const rawSec of rawCfg.section_order) {
-      const s = String(rawSec || "").trim();
-      if (_VALID_SECTIONS.has(s) && !order.includes(s)) {
-        order.push(s);
-      }
-    }
+    const order = _dedupList(rawCfg.section_order, _VALID_SECTIONS, DEFAULT_SECTION_ORDER);
     for (const defSec of DEFAULT_SECTION_ORDER) {
       if (!order.includes(defSec)) order.push(defSec);
     }
@@ -215,6 +251,10 @@ const I18N = {
     statPools: "Volume Pool",
     statRaid: "RAID Array",
     statUsb: "Drive USB",
+    statRaidUsb: "RAID / USB (Otomatis)",
+    freeLabel: "Bebas",
+    noChipsSelected: "Tidak ada chip yang dipilih atau tersedia.",
+    noStatsSelected: "Tidak ada tile stat yang dipilih.",
     appsTitle: "Aplikasi Docker",
     searchPlaceholder: "Cari aplikasi atau port...",
     appsHidden: "Daftar aplikasi disembunyikan di konfigurasi card.",
@@ -290,6 +330,7 @@ const I18N = {
     cmFull: "Lengkap (Semua Bagian)",
     cmHeader: "Modular: Header NAS",
     cmResources: "Modular: Sumber Daya NAS",
+    cmChips: "Modular: Chip Sensor & Hardware",
     cmNetwork: "Modular: Traffic Jaringan Live",
     cmBays: "Modular: Slot Drive NAS",
     cmStats: "Modular: Ringkasan Stat",
@@ -305,9 +346,15 @@ const I18N = {
     hcCpuPower: "Daya CPU",
     hcMemory: "RAM (%)",
     hcStorage: "Storage (%)",
+    hcStorageFree: "Storage Kosong",
     hcTraffic: "Traffic Live",
     hcApps: "Aplikasi Aktif",
     hcDiskTemp: "Suhu Disk Maks",
+    hcGpu: "GPU (%)",
+    hcUps: "Baterai UPS",
+    hcVms: "VM Aktif",
+    hcSmb: "Samba Share",
+    hcUsb: "Drive USB",
     hcArch: "Arsitektur",
     hcKernel: "Kernel Linux",
     edTitle: "Judul Card (Opsional)",
@@ -326,6 +373,12 @@ const I18N = {
     edMaxApps: "Maksimal Aplikasi",
     edHdrChipsTitle: "Chip Info Header",
     edHdrChipsSub: "Klik untuk pilih & seret (drag & drop) untuk mengatur urutan chip pada header",
+    edResChipsTitle: "Chip Sensor & Hardware",
+    edResChipsSub: "Pilih & seret (drag & drop) chip di bawah Sumber Daya NAS atau mode Modular Chip",
+    edStatChipsTitle: "Tile Ringkasan Stat",
+    edStatChipsSub: "Pilih & seret (drag & drop) tile yang ditampilkan pada Ringkasan Stat",
+    btnChipDefault: "Default",
+    btnChipClear: "Kosongkan",
     edSecOrderTitle: "Susunan & Tampilkan Bagian Ringkasan",
     edSecOrderSub: "Seret baris (drag & drop) atau klik ↑ / ↓ untuk pindah posisi, lalu toggle tampil/sembunyi",
     edOptionsHdr: "Opsi Global, Header & Animasi M3",
@@ -390,6 +443,10 @@ const I18N = {
     statPools: "Storage Pools",
     statRaid: "RAID Arrays",
     statUsb: "USB Drives",
+    statRaidUsb: "RAID / USB (Auto)",
+    freeLabel: "Free",
+    noChipsSelected: "No chips selected or available.",
+    noStatsSelected: "No stat tiles selected.",
     appsTitle: "Docker Apps",
     searchPlaceholder: "Search apps or ports...",
     appsHidden: "App list is hidden in card configuration.",
@@ -465,6 +522,7 @@ const I18N = {
     cmFull: "Full (All Sections)",
     cmHeader: "Modular: NAS Header",
     cmResources: "Modular: NAS Resources",
+    cmChips: "Modular: Sensor & Hardware Chips",
     cmNetwork: "Modular: Live Network Traffic",
     cmBays: "Modular: NAS Drive Bays",
     cmStats: "Modular: Stat Summary",
@@ -480,9 +538,15 @@ const I18N = {
     hcCpuPower: "CPU Power",
     hcMemory: "RAM (%)",
     hcStorage: "Storage (%)",
+    hcStorageFree: "Free Storage",
     hcTraffic: "Live Traffic",
     hcApps: "Active Apps",
     hcDiskTemp: "Max Disk Temp",
+    hcGpu: "GPU (%)",
+    hcUps: "UPS Battery",
+    hcVms: "Active VMs",
+    hcSmb: "SMB Shares",
+    hcUsb: "USB Drives",
     hcArch: "Architecture",
     hcKernel: "Linux Kernel",
     edTitle: "Card Title (Optional)",
@@ -501,6 +565,12 @@ const I18N = {
     edMaxApps: "Max Apps Shown",
     edHdrChipsTitle: "Header Info Chips",
     edHdrChipsSub: "Click to toggle & drag & drop to reorder header chips",
+    edResChipsTitle: "Sensor & Hardware Chips",
+    edResChipsSub: "Toggle & drag & drop chips under NAS Resources or Modular Chips mode",
+    edStatChipsTitle: "Quick Stat Tiles",
+    edStatChipsSub: "Toggle & drag & drop tiles shown in Quick Stats",
+    btnChipDefault: "Default",
+    btnChipClear: "Clear",
     edSecOrderTitle: "Overview Section Order & Visibility",
     edSecOrderSub: "Drag rows (drag & drop) or click ↑ / ↓ to reorder, then toggle visibility",
     edOptionsHdr: "Global, Header & M3 Animation Options",
@@ -1724,12 +1794,14 @@ const CARD_CSS = `
   .bento-metric-pct { font-size: 24px; font-weight: 800; letter-spacing: -0.03em; line-height: 1; color: var(--md-sys-color-on-surface); }
 
   .hw-chips { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 10px; }
+  .hw-chips.standalone { margin-top: 0; }
   .hw-chip {
     display: inline-flex; align-items: center; gap: 5px; padding: 5px 12px;
     border-radius: var(--md-sys-shape-corner-full);
     background: var(--md-sys-color-surface-container);
     color: var(--md-sys-color-on-surface);
     font-size: 11px; font-weight: 700;
+    border: none; font-family: inherit;
   }
   .hw-chip.clickable {
     cursor: pointer; position: relative; overflow: hidden;
@@ -2012,7 +2084,7 @@ const CARD_CSS = `
   .m3-shape-badge.bad .m3-shape-fg { color: var(--md-sys-color-on-error-container); }
 
   /* Quick Stat Bento Tiles */
-  .stat-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; }
+  .stat-grid { display: grid; grid-template-columns: repeat(var(--stat-cols, 4), minmax(0, 1fr)); gap: 9px; }
   .stat-tile {
     position: relative; overflow: hidden;
     border-radius: 22px; padding: 12px 8px; text-align: center; cursor: pointer;
@@ -2260,7 +2332,7 @@ const CARD_CSS = `
   @media (max-width: 500px) {
     .bento-compute { grid-template-columns: 1fr; }
     .traffic-grid { grid-template-columns: 1fr; }
-    .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .stat-grid { grid-template-columns: repeat(min(var(--stat-cols, 4), 2), minmax(0, 1fr)); }
   }
 `;
 
@@ -2305,6 +2377,8 @@ class ZimaOSCard extends HTMLElement {
     return {
       ...DEFAULT_CONFIG,
       header_items: [...DEFAULT_HEADER_ITEMS],
+      resource_chips: [...DEFAULT_RESOURCE_CHIPS],
+      stat_items: [...DEFAULT_STAT_ITEMS],
       section_order: [...DEFAULT_SECTION_ORDER],
       device_id: devId || "",
     };
@@ -2337,6 +2411,7 @@ class ZimaOSCard extends HTMLElement {
 
   getCardSize() {
     const mode = this._config.card_mode || "full";
+    if (mode === "chips") return 1;
     if (mode === "header" || mode === "stats") return 2;
     if (mode === "bays") return 3;
     if (mode === "resources" || mode === "network") return 4;
@@ -2346,6 +2421,7 @@ class ZimaOSCard extends HTMLElement {
 
   getGridOptions() {
     const mode = this._config.card_mode || "full";
+    if (mode === "chips") return { columns: 6, min_columns: 3, rows: 1, min_rows: 1 };
     if (mode === "header") return { columns: 12, min_columns: 6, rows: 2, min_rows: 2 };
     if (mode === "stats") return { columns: 6, min_columns: 4, rows: 2, min_rows: 1 };
     if (mode === "bays") return { columns: 6, min_columns: 4, rows: 3, min_rows: 2 };
@@ -2491,6 +2567,10 @@ class ZimaOSCard extends HTMLElement {
 
         <div id="tab-system" class="tab-panel section">
           <div id="sec-system"></div>
+        </div>
+
+        <div id="tab-chips" class="tab-panel section">
+          <div id="sec-chips"></div>
         </div>
       </ha-card>
     `;
@@ -2723,6 +2803,7 @@ class ZimaOSCard extends HTMLElement {
     this._renderToast();
     this._renderTabBar();
     this._renderResources(data);
+    this._renderChipsCard(data);
     this._renderNetwork(data);
     this._renderBays(data);
     this._renderStats(data);
@@ -2766,12 +2847,16 @@ class ZimaOSCard extends HTMLElement {
       apps: root.getElementById("tab-apps"),
       storage: root.getElementById("tab-storage"),
       system: root.getElementById("tab-system"),
+      chips: root.getElementById("tab-chips"),
     };
     const isOverviewModular = isModular && _VALID_SECTIONS.has(cardMode);
     for (const [k, el] of Object.entries(panels)) {
+      if (!el) continue;
       let show;
       if (isModular) {
         show = (k === "overview" && isOverviewModular) || (cardMode === k);
+      } else if (k === "chips") {
+        show = false;
       } else if (isStacked) {
         show = visibleTabs.includes(k);
       } else {
@@ -2865,12 +2950,17 @@ class ZimaOSCard extends HTMLElement {
     const kernelStr = cleanVal(infoAttrs.kernel_version);
 
     const cpuAttrs = (data.cpuUsage && data.cpuUsage.attributes) || {};
+    const stAttrs = (data.storageUsage && data.storageUsage.attributes) || {};
     const cpuPct = data.cpuUsage ? _num(data.cpuUsage.state) : null;
     const cpuTemp = data.cpuTemp ? _num(data.cpuTemp.state) : _num(cpuAttrs.temperature);
     const cpuPower = data.cpuPower ? _num(data.cpuPower.state) : _num(cpuAttrs.power_watts);
     const memPct = data.memoryUsage ? _num(data.memoryUsage.state) : null;
     const stPct = data.storageUsage ? _num(data.storageUsage.state) : null;
+    const freeGb = data.storageFree ? _num(data.storageFree.state) : _num(stAttrs.free_gb);
     const diskMaxTemp = data.diskMaxTemp ? _num(data.diskMaxTemp.state) : null;
+    const gpuPct = data.gpuUsage ? _num(data.gpuUsage.state) : null;
+    const upsBat = data.upsBattery ? _num(data.upsBattery.state) : null;
+    const vmsRun = data.vmsRunning ? _num(data.vmsRunning.state) : null;
     const downVal = data.netDownload ? _num(data.netDownload.state, 0) : null;
     const upVal = data.netUpload ? _num(data.netUpload.state, 0) : null;
     const appsAttrs = (data.appsRunning && data.appsRunning.attributes) || {};
@@ -2888,9 +2978,13 @@ class ZimaOSCard extends HTMLElement {
     const cpuPowerMore = _moreInfoAttrs(data.cpuPower || data.cpuUsage, moreHint);
     const memMore = _moreInfoAttrs(data.memoryUsage, moreHint);
     const stMore = _moreInfoAttrs(data.storageUsage, moreHint);
+    const freeMore = _moreInfoAttrs(data.storageFree || data.storageUsage, moreHint);
     const trafficMore = _moreInfoAttrs(data.netDownload || data.netUpload, moreHint);
     const appsMore = _moreInfoAttrs(data.appsRunning, moreHint);
     const diskTempMore = _moreInfoAttrs(data.diskMaxTemp, moreHint);
+    const gpuMore = _moreInfoAttrs(data.gpuUsage, moreHint);
+    const upsMore = _moreInfoAttrs(data.upsBattery, moreHint);
+    const vmMore = _moreInfoAttrs(data.vmsRunning, moreHint);
     const isModularHeader = Boolean(this._config.card_mode && this._config.card_mode !== "full");
     const showAppsTab = this._config.show_apps !== false;
 
@@ -2941,6 +3035,12 @@ class ZimaOSCard extends HTMLElement {
         renderedChips.push(
           `<span class="hdr-chip pill-shape${stMore ? " clickable" : ""}" ${stMore}>${_uiIconSvg("disk")}<span>${_esc(_t(lang, "storage"))} ${_esc(pct)}%</span></span>`
         );
+      } else if (key === "storage_free" && freeGb !== null) {
+        const freeTxt = _fmtGb(freeGb);
+        chipTokens.push(`sf:${freeTxt}`);
+        renderedChips.push(
+          `<span class="hdr-chip pill-shape${freeMore ? " clickable" : ""}" ${freeMore}>${_uiIconSvg("disk")}<span>${_esc(_t(lang, "freeLabel"))} ${_esc(freeTxt)}</span></span>`
+        );
       } else if (key === "traffic" && (downVal !== null || upVal !== null)) {
         const dTxt = (downVal ?? 0).toFixed(1);
         const uTxt = (upVal ?? 0).toFixed(1);
@@ -2961,6 +3061,23 @@ class ZimaOSCard extends HTMLElement {
         chipTokens.push(`dt:${diskMaxTemp}`);
         renderedChips.push(
           `<span class="hdr-chip pill-shape${diskTempMore ? " clickable" : ""}" ${diskTempMore}>${_uiIconSvg("disk")}<span>Disk ${_esc(diskMaxTemp)}°C</span></span>`
+        );
+      } else if (key === "gpu" && gpuPct !== null) {
+        const pct = Math.round(gpuPct);
+        chipTokens.push(`gpu:${pct}`);
+        renderedChips.push(
+          `<span class="hdr-chip pill-shape${gpuMore ? " clickable" : ""}" ${gpuMore}>${_uiIconSvg("gpu")}<span>GPU ${_esc(pct)}%</span></span>`
+        );
+      } else if (key === "ups" && upsBat !== null) {
+        const pct = Math.round(upsBat);
+        chipTokens.push(`ups:${pct}`);
+        renderedChips.push(
+          `<span class="hdr-chip pill-shape${upsMore ? " clickable" : ""}" ${upsMore}>${_uiIconSvg("ups")}<span>UPS ${_esc(pct)}%</span></span>`
+        );
+      } else if (key === "vms" && vmsRun !== null) {
+        chipTokens.push(`vm:${vmsRun}`);
+        renderedChips.push(
+          `<span class="hdr-chip pill-shape${vmMore ? " clickable" : ""}" ${vmMore}>${_uiIconSvg("vm")}<span>VM ${_esc(vmsRun)}</span></span>`
         );
       } else if (key === "arch" && archStr) {
         const aUp = archStr.toUpperCase();
@@ -3030,6 +3147,105 @@ class ZimaOSCard extends HTMLElement {
     );
   }
 
+  _buildResourceChips(data, lang) {
+    const infoAttrs = (data.systemInfo && data.systemInfo.attributes) || {};
+    const cpuAttrs = (data.cpuUsage && data.cpuUsage.attributes) || {};
+    const stAttrs = (data.storageUsage && data.storageUsage.attributes) || {};
+    const appsAttrs = (data.appsRunning && data.appsRunning.attributes) || {};
+    const smbAttrs = (data.smbShares && data.smbShares.attributes) || {};
+
+    const cpuPct = data.cpuUsage ? _num(data.cpuUsage.state) : null;
+    const cpuTemp = data.cpuTemp ? _num(data.cpuTemp.state) : _num(cpuAttrs.temperature);
+    const cpuPower = data.cpuPower ? _num(data.cpuPower.state) : _num(cpuAttrs.power_watts);
+    const memPct = data.memoryUsage ? _num(data.memoryUsage.state) : null;
+    const stPct = data.storageUsage ? _num(data.storageUsage.state) : null;
+    const freeGb = data.storageFree ? _num(data.storageFree.state) : _num(stAttrs.free_gb);
+    const diskMaxTemp = data.diskMaxTemp ? _num(data.diskMaxTemp.state) : null;
+    const gpuPct = data.gpuUsage ? _num(data.gpuUsage.state) : null;
+    const upsBat = data.upsBattery ? _num(data.upsBattery.state) : null;
+    const vmsRun = data.vmsRunning ? _num(data.vmsRunning.state) : null;
+    const downVal = data.netDownload ? _num(data.netDownload.state) : null;
+    const upVal = data.netUpload ? _num(data.netUpload.state) : null;
+    const uptimeStr = data.uptime ? _fmtDuration(data.uptime.state, lang) : null;
+    const appsRun = data.appsRunning ? _num(data.appsRunning.state, null) : null;
+    const totalApps = _num(appsAttrs.total, (appsAttrs.apps || []).length || null);
+    const smbCnt = data.smbShares ? _num(data.smbShares.state) : _num(infoAttrs.smb_shares_count);
+    const usbCnt = data.usbDrives ? _num(data.usbDrives.state) : (Array.isArray(stAttrs.usb_disks) ? stAttrs.usb_disks.length : null);
+    const hostIp = _extractHostFromUrl(infoAttrs.base_url);
+
+    const moreHint = _t(lang, "moreInfoHint");
+    const copyHint = _t(lang, "copyHint");
+    const canJumpApps = (this._config.card_mode || "full") === "full" && this._config.show_apps !== false;
+
+    const selectedKeys = Array.isArray(this._config.resource_chips)
+      ? this._config.resource_chips
+      : DEFAULT_RESOURCE_CHIPS;
+
+    const tokens = [];
+    const parts = [];
+    const pushPill = (key, ico, txt, attr) => {
+      tokens.push(`${key}:${txt}`);
+      parts.push(`<span class="hw-chip ${attr ? "clickable is-clickable" : ""}" ${attr}>${_uiIconSvg(ico)} ${_esc(txt)}</span>`);
+    };
+
+    for (const key of selectedKeys) {
+      if (key === "cpu_temp" && cpuTemp !== null) {
+        pushPill(key, "temp", `CPU: ${cpuTemp}°C`, _moreInfoAttrs(data.cpuTemp || data.cpuUsage, moreHint));
+      } else if (key === "cpu_power" && cpuPower !== null) {
+        pushPill(key, "bolt", `CPU: ${cpuPower}W`, _moreInfoAttrs(data.cpuPower || data.cpuUsage, moreHint));
+      } else if (key === "disk_temp" && diskMaxTemp !== null) {
+        pushPill(key, "disk", `${_t(lang, "diskMax")}: ${diskMaxTemp}°C`, _moreInfoAttrs(data.diskMaxTemp, moreHint));
+      } else if (key === "gpu" && gpuPct !== null) {
+        pushPill(key, "gpu", `GPU: ${Math.round(gpuPct)}%`, _moreInfoAttrs(data.gpuUsage, moreHint));
+      } else if (key === "ups" && upsBat !== null) {
+        pushPill(key, "ups", `UPS: ${Math.round(upsBat)}%`, _moreInfoAttrs(data.upsBattery, moreHint));
+      } else if (key === "vms" && vmsRun !== null) {
+        pushPill(key, "vm", `${_t(lang, "vmActive")}: ${vmsRun}`, _moreInfoAttrs(data.vmsRunning, moreHint));
+      } else if (key === "cpu" && cpuPct !== null) {
+        pushPill(key, "cpu", `CPU: ${Math.round(cpuPct)}%`, _moreInfoAttrs(data.cpuUsage, moreHint));
+      } else if (key === "memory" && memPct !== null) {
+        pushPill(key, "memory", `RAM: ${Math.round(memPct)}%`, _moreInfoAttrs(data.memoryUsage, moreHint));
+      } else if (key === "storage" && stPct !== null) {
+        pushPill(key, "disk", `${_t(lang, "storage")}: ${Math.round(stPct)}%`, _moreInfoAttrs(data.storageUsage, moreHint));
+      } else if (key === "storage_free" && freeGb !== null) {
+        pushPill(key, "disk", `${_t(lang, "freeLabel")}: ${_fmtGb(freeGb)}`, _moreInfoAttrs(data.storageFree || data.storageUsage, moreHint));
+      } else if (key === "traffic" && (downVal !== null || upVal !== null)) {
+        const dTxt = (downVal ?? 0).toFixed(1);
+        const uTxt = (upVal ?? 0).toFixed(1);
+        pushPill(key, "globe", `↓${dTxt} ↑${uTxt} Mbit/s`, _moreInfoAttrs(data.netDownload || data.netUpload, moreHint));
+      } else if (key === "uptime" && uptimeStr) {
+        pushPill(key, "clock", `Uptime: ${uptimeStr}`, _moreInfoAttrs(data.uptime, moreHint));
+      } else if (key === "apps" && appsRun !== null) {
+        const txt = totalApps ? `Apps: ${Math.round(appsRun)}/${Math.round(totalApps)}` : `Apps: ${Math.round(appsRun)}`;
+        const act = canJumpApps ? `data-action="jump-apps" data-filter="all"` : _moreInfoAttrs(data.appsRunning, moreHint);
+        pushPill(key, "apps", txt, act);
+      } else if (key === "smb" && smbCnt !== null) {
+        const conn = _num(smbAttrs.connections, _num(infoAttrs.smb_connections_count));
+        const txt = conn !== null && conn > 0 ? `SMB: ${Math.round(smbCnt)} / ${Math.round(conn)}` : `SMB: ${Math.round(smbCnt)} ${_t(lang, "smbShare")}`;
+        pushPill(key, "host", txt, _moreInfoAttrs(data.smbShares || data.systemInfo, moreHint));
+      } else if (key === "usb" && usbCnt !== null) {
+        pushPill(key, "usb", `USB: ${Math.round(usbCnt)} ${_t(lang, "driveUnit")}`, _moreInfoAttrs(data.usbDrives || data.storageUsage, moreHint));
+      } else if (key === "ip" && hostIp) {
+        tokens.push(`ip:${hostIp}`);
+        parts.push(`<button type="button" class="hw-chip clickable is-clickable" data-action="copy-text" data-value="${_esc(hostIp)}" data-label="IP NAS" title="${_esc(copyHint)}">${_uiIconSvg("globe")} ${_esc(hostIp)}</button>`);
+      }
+    }
+
+    return { tokens, html: parts.join("") };
+  }
+
+  _renderChipsCard(data) {
+    if (this._config.card_mode !== "chips") return;
+    const lang = this._lang || "id";
+    const chipRes = this._buildResourceChips(data, lang);
+    const fp = `${lang}|${this._config.show_apps !== false}|${chipRes.tokens.join(",")}`;
+    this._setSectionHtml("sec-chips", "chipsCard", fp, () =>
+      chipRes.html
+        ? `<div class="hw-chips standalone">${chipRes.html}</div>`
+        : `<div class="empty-msg">${_esc(_t(lang, "noChipsSelected"))}</div>`
+    );
+  }
+
   _renderResources(data) {
     const lang = this._lang || "id";
     const el = this.shadowRoot.getElementById("sec-resources");
@@ -3052,32 +3268,20 @@ class ZimaOSCard extends HTMLElement {
     const stSub = _fmtGbPair(stAttrs.used_gb, stAttrs.total_gb);
     const cpuSub = cpuAttrs.cores ? `${cpuAttrs.cores} ${_t(lang, "core")}` : "";
 
-    const cpuTemp = data.cpuTemp ? _num(data.cpuTemp.state) : _num(cpuAttrs.temperature);
-    const cpuPower = data.cpuPower ? _num(data.cpuPower.state) : _num(cpuAttrs.power_watts);
-    const diskMaxTemp = data.diskMaxTemp ? _num(data.diskMaxTemp.state) : null;
-    const gpuPct = data.gpuUsage ? _num(data.gpuUsage.state) : null;
-    const upsBat = data.upsBattery ? _num(data.upsBattery.state) : null;
-    const vmsRun = data.vmsRunning ? _num(data.vmsRunning.state) : null;
-
     const moreHint = _t(lang, "moreInfoHint");
     const cpuMore = _moreInfoAttrs(data.cpuUsage, moreHint);
     const memMore = _moreInfoAttrs(data.memoryUsage, moreHint);
     const stMore = _moreInfoAttrs(data.storageUsage, moreHint);
     const upMore = _moreInfoAttrs(data.uptime, moreHint);
     const hdrItems = Array.isArray(this._config.header_items) ? this._config.header_items : DEFAULT_HEADER_ITEMS;
+    const resItems = Array.isArray(this._config.resource_chips) ? this._config.resource_chips : DEFAULT_RESOURCE_CHIPS;
     const showUptimeInRes = (this._config.card_mode === "resources" || this._config.show_header === false || !hdrItems.includes("uptime"))
+      && !resItems.includes("uptime")
       && data.uptime
       && _fmtDuration(data.uptime.state, lang);
 
-    const chips = [];
-    if (cpuTemp !== null) chips.push(["temp", `CPU: ${cpuTemp}°C`, _moreInfoAttrs(data.cpuTemp || data.cpuUsage, moreHint)]);
-    if (cpuPower !== null) chips.push(["bolt", `CPU: ${cpuPower}W`, _moreInfoAttrs(data.cpuPower || data.cpuUsage, moreHint)]);
-    if (diskMaxTemp !== null) chips.push(["disk", `${_t(lang, "diskMax")}: ${diskMaxTemp}°C`, _moreInfoAttrs(data.diskMaxTemp, moreHint)]);
-    if (gpuPct !== null) chips.push(["gpu", `GPU: ${Math.round(gpuPct)}%`, _moreInfoAttrs(data.gpuUsage, moreHint)]);
-    if (upsBat !== null) chips.push(["ups", `UPS: ${Math.round(upsBat)}%`, _moreInfoAttrs(data.upsBattery, moreHint)]);
-    if (vmsRun !== null) chips.push(["vm", `${_t(lang, "vmActive")}: ${vmsRun}`, _moreInfoAttrs(data.vmsRunning, moreHint)]);
-
-    const fp = `${lang}|${cpuPct}|${memPct}|${stPct}|${memSub}|${stSub}|${cpuSub}|${cpuPower}|${showUptimeInRes || ""}|${chips.map((c) => c[1]).join(",")}`;
+    const chipRes = this._buildResourceChips(data, lang);
+    const fp = `${lang}|${cpuPct}|${memPct}|${stPct}|${memSub}|${stSub}|${cpuSub}|${showUptimeInRes || ""}|${chipRes.tokens.join(",")}`;
     this._setSectionHtml("sec-resources", "resources", fp, () => {
       const cpuTone = cpuPct !== null && cpuPct > 85 ? "bad" : (cpuPct !== null && cpuPct > 70 ? "warn" : "primary");
       const memTone = memPct !== null && memPct > 85 ? "bad" : (memPct !== null && memPct > 75 ? "warn" : "primary");
@@ -3117,7 +3321,7 @@ class ZimaOSCard extends HTMLElement {
             </div>
           </div>
         </div>
-        ${chips.length ? `<div class="hw-chips">${chips.map(([ico, txt, moreAttr]) => `<span class="hw-chip ${moreAttr ? "clickable is-clickable" : ""}" ${moreAttr}>${_uiIconSvg(ico)} ${_esc(txt)}</span>`).join("")}</div>` : ""}
+        ${chipRes.html ? `<div class="hw-chips">${chipRes.html}</div>` : ""}
       `;
     });
   }
@@ -3350,7 +3554,6 @@ class ZimaOSCard extends HTMLElement {
       if (el) el.classList.add("hidden");
       return;
     }
-    if (el) el.classList.remove("hidden");
 
     const appsAttrs = (data.appsRunning && data.appsRunning.attributes) || {};
     const stAttrs = (data.storageUsage && data.storageUsage.attributes) || {};
@@ -3373,30 +3576,52 @@ class ZimaOSCard extends HTMLElement {
     const poolAct = canJumpStorage
       ? `data-action="jump-tab" data-tab="storage"`
       : _moreInfoAttrs(data.storageUsage, moreHint);
-    const auxEnt = raids > 0 ? (data.raidProblem || data.storageUsage) : (data.usbDrives || data.storageUsage);
-    const auxAct = canJumpStorage
+    const raidAct = canJumpStorage
       ? `data-action="jump-tab" data-tab="storage"`
-      : _moreInfoAttrs(auxEnt, moreHint);
+      : _moreInfoAttrs(data.raidProblem || data.storageUsage, moreHint);
+    const usbAct = canJumpStorage
+      ? `data-action="jump-tab" data-tab="storage"`
+      : _moreInfoAttrs(data.usbDrives || data.storageUsage, moreHint);
 
-    const fp = `${lang}|${running}|${totalApps}|${upgradable}|${volumes}|${raids}|${usbCount}|${this._config.card_mode || "full"}|${this._config.show_apps !== false}|${this._config.show_storage_tab !== false}`;
+    const statItems = Array.isArray(this._config.stat_items) ? this._config.stat_items : DEFAULT_STAT_ITEMS;
+    const tileDefs = {
+      apps: { num: `${running}/${totalApps}`, lbl: _t(lang, "statApps"), act: appsAct, cls: "" },
+      app_updates: { num: `${upgradable}`, lbl: _t(lang, "statAppUpd"), act: updAct, cls: upgradable > 0 ? "has-update" : "" },
+      pools: { num: `${volumes}`, lbl: _t(lang, "statPools"), act: poolAct, cls: "" },
+      raid_usb: {
+        num: `${raids > 0 ? raids : usbCount}`,
+        lbl: _t(lang, raids > 0 ? "statRaid" : "statUsb"),
+        act: raids > 0 ? raidAct : usbAct,
+        cls: "",
+      },
+      raid: { num: `${raids}`, lbl: _t(lang, "statRaid"), act: raidAct, cls: "" },
+      usb: { num: `${usbCount}`, lbl: _t(lang, "statUsb"), act: usbAct, cls: "" },
+    };
+    const tiles = statItems.map((k) => tileDefs[k]).filter(Boolean);
+
+    if (!tiles.length) {
+      if (isModularStats) {
+        if (el) el.classList.remove("hidden");
+        this._setSectionHtml("sec-stats", "stats", `${lang}|empty|mod`, () =>
+          `<div class="empty-msg">${_esc(_t(lang, "noStatsSelected"))}</div>`
+        );
+      } else {
+        this._fp.stats = `${lang}|empty|full`;
+        if (el) el.classList.add("hidden");
+      }
+      return;
+    }
+
+    if (el) el.classList.remove("hidden");
+    const fp = `${lang}|${running}|${totalApps}|${upgradable}|${volumes}|${raids}|${usbCount}|${this._config.card_mode || "full"}|${this._config.show_apps !== false}|${this._config.show_storage_tab !== false}|${statItems.join(",")}`;
     this._setSectionHtml("sec-stats", "stats", fp, () => `
-      <div class="stat-grid">
-        <div class="stat-tile ${appsAct ? "clickable-card" : ""}" ${appsAct}>
-          <div class="stat-num">${running}/${totalApps}</div>
-          <div class="stat-lbl">${_esc(_t(lang, "statApps"))}</div>
-        </div>
-        <div class="stat-tile ${upgradable > 0 ? "has-update" : ""} ${updAct ? "clickable-card" : ""}" ${updAct}>
-          <div class="stat-num">${upgradable}</div>
-          <div class="stat-lbl">${_esc(_t(lang, "statAppUpd"))}</div>
-        </div>
-        <div class="stat-tile ${poolAct ? "clickable-card" : ""}" ${poolAct}>
-          <div class="stat-num">${volumes}</div>
-          <div class="stat-lbl">${_esc(_t(lang, "statPools"))}</div>
-        </div>
-        <div class="stat-tile ${auxAct ? "clickable-card" : ""}" ${auxAct}>
-          <div class="stat-num">${raids > 0 ? raids : usbCount}</div>
-          <div class="stat-lbl">${_esc(_t(lang, raids > 0 ? "statRaid" : "statUsb"))}</div>
-        </div>
+      <div class="stat-grid" style="--stat-cols:${Math.min(tiles.length, 4)}">
+        ${tiles.map((t) => `
+          <div class="stat-tile ${t.cls} ${t.act ? "clickable-card" : ""}" ${t.act}>
+            <div class="stat-num">${_esc(t.num)}</div>
+            <div class="stat-lbl">${_esc(t.lbl)}</div>
+          </div>
+        `).join("")}
       </div>
     `);
   }
@@ -4096,7 +4321,7 @@ class ZimaOSCardEditor extends HTMLElement {
     this._devicesFp = null;
     this._edLang = null;
     this._dragSec = null;
-    this._dragHdr = null;
+    this._dragChip = null;
     this._scrollSnap = null;
     this._scrollSnapTs = 0;
     this._scrollTimers = [];
@@ -4268,18 +4493,95 @@ class ZimaOSCardEditor extends HTMLElement {
     this._sync();
   }
 
-  _reorderHeaderItem(dragKey, dropKey) {
+  _reorderChipList(configKey, defaultList, dragKey, dropKey) {
     if (!dragKey || !dropKey || dragKey === dropKey) return;
-    const cur = Array.isArray(this._config.header_items)
-      ? [...this._config.header_items]
-      : [...DEFAULT_HEADER_ITEMS];
+    const cur = Array.isArray(this._config[configKey])
+      ? [...this._config[configKey]]
+      : [...defaultList];
     const fromIdx = cur.indexOf(dragKey);
     const toIdx = cur.indexOf(dropKey);
     if (fromIdx < 0 || toIdx < 0) return;
     cur.splice(fromIdx, 1);
     cur.splice(toIdx, 0, dragKey);
-    this._emit({ ...this._config, header_items: cur });
+    this._emit({ ...this._config, [configKey]: cur });
     this._sync();
+  }
+
+  _bindChipGroup(defs, prefix, configKey, defaultList) {
+    const root = this.shadowRoot;
+    const resetBtn = root.getElementById(`${prefix}-reset`);
+    if (resetBtn) {
+      resetBtn.addEventListener("click", () => {
+        this._emit({ ...this._config, [configKey]: [...defaultList] });
+        this._sync();
+      });
+    }
+    const clearBtn = root.getElementById(`${prefix}-clear`);
+    if (clearBtn) {
+      clearBtn.addEventListener("click", () => {
+        this._emit({ ...this._config, [configKey]: [] });
+        this._sync();
+      });
+    }
+    for (const [k] of defs) {
+      const chipBtn = root.getElementById(`${prefix}-chip-${k}`);
+      if (!chipBtn) continue;
+      chipBtn.addEventListener("click", () => {
+        const cur = Array.isArray(this._config[configKey])
+          ? [...this._config[configKey]]
+          : [...defaultList];
+        const next = cur.includes(k) ? cur.filter((item) => item !== k) : [...cur, k];
+        this._emit({ ...this._config, [configKey]: next });
+        this._sync();
+      });
+      chipBtn.addEventListener("dragstart", (e) => {
+        this._dragChip = { group: configKey, key: k };
+        chipBtn.classList.add("is-dragging");
+        if (e.dataTransfer) {
+          e.dataTransfer.effectAllowed = "move";
+          e.dataTransfer.setData("text/plain", k);
+        }
+      });
+      chipBtn.addEventListener("dragover", (e) => {
+        if (!this._dragChip || this._dragChip.group !== configKey || this._dragChip.key === k) return;
+        if (typeof e.preventDefault === "function") e.preventDefault();
+        chipBtn.classList.add("drag-over");
+      });
+      chipBtn.addEventListener("dragleave", () => chipBtn.classList.remove("drag-over"));
+      chipBtn.addEventListener("drop", (e) => {
+        if (typeof e.preventDefault === "function") e.preventDefault();
+        chipBtn.classList.remove("drag-over");
+        if (!this._dragChip || this._dragChip.group !== configKey) return;
+        const dragKey = this._dragChip.key;
+        this._dragChip = null;
+        this._reorderChipList(configKey, defaultList, dragKey, k);
+      });
+      chipBtn.addEventListener("dragend", () => {
+        this._dragChip = null;
+        chipBtn.classList.remove("is-dragging");
+      });
+    }
+  }
+
+  _syncChipGroup(defs, prefix, list, checkSvg) {
+    const root = this.shadowRoot;
+    const activeItems = new Set(list);
+    defs.forEach(([k], defIdx) => {
+      const selected = activeItems.has(k);
+      const chipBtn = root.getElementById(`${prefix}-chip-${k}`);
+      if (chipBtn) {
+        chipBtn.classList.toggle("is-selected", selected);
+        const ordStr = String(selected ? list.indexOf(k) : (99 + defIdx));
+        if (chipBtn.style && chipBtn.style.order !== ordStr) {
+          chipBtn.style.order = ordStr;
+          if (typeof chipBtn.style.setProperty === "function") chipBtn.style.setProperty("order", ordStr);
+        }
+      }
+      const chipIco = root.getElementById(`${prefix}-chip-ico-${k}`);
+      if (chipIco && chipIco.innerHTML !== (selected ? checkSvg : "")) {
+        chipIco.innerHTML = selected ? checkSvg : "";
+      }
+    });
   }
 
   _devices() {
@@ -4351,6 +4653,20 @@ class ZimaOSCardEditor extends HTMLElement {
           width: 100%; min-width: 0; box-sizing: border-box; border: none; background: transparent;
           color: var(--md-ed-text); font-size: 13px; font-weight: 600; font-family: inherit;
           outline: none; padding: 2px 0;
+        }
+        .ed-sec-head {
+          display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 2px;
+        }
+        .ed-sec-head .ed-sec-lbl { margin-top: 0; }
+        .ed-sec-btns { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; }
+        .ed-mini-link {
+          border: 1px solid var(--md-ed-outline); background: var(--md-ed-surface);
+          color: var(--md-ed-muted); border-radius: 9999px;
+          padding: 2px 8px; font-size: 10.5px; font-weight: 700; font-family: inherit;
+          cursor: pointer; transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+        }
+        .ed-mini-link:hover {
+          background: var(--md-ed-container-high); color: var(--md-ed-primary); border-color: var(--md-ed-primary);
         }
         .ed-sec-lbl {
           font-size: 12px; font-weight: 800; color: var(--md-ed-text); margin-top: 2px;
@@ -4539,13 +4855,51 @@ class ZimaOSCardEditor extends HTMLElement {
             <input id="ed-max" type="number" min="1" max="80" />
           </div>
         </div>
-        <div class="ed-sec-lbl" id="ed-lbl-hdr-chips">Chip Info Header</div>
+        <div class="ed-sec-head">
+          <div class="ed-sec-lbl" id="ed-lbl-hdr-chips">Chip Info Header</div>
+          <div class="ed-sec-btns">
+            <button type="button" class="ed-mini-link" id="hdr-reset">Default</button>
+            <button type="button" class="ed-mini-link" id="hdr-clear">Kosongkan</button>
+          </div>
+        </div>
         <div class="ed-sec-sub" id="ed-sub-hdr-chips">Klik untuk pilih &amp; seret (drag &amp; drop) untuk mengatur urutan chip pada header</div>
         <div class="ed-chip-grid" id="ed-header-chips">
           ${HEADER_CHIP_DEFS.map(([k, i18nKey]) => `
             <button type="button" class="ed-chip" id="hdr-chip-${k}" data-hdr-item="${k}" draggable="true">
               <span class="ed-chip-ico" id="hdr-chip-ico-${k}"></span>
               <span id="hdr-chip-lbl-${k}">${_esc(_t("id", i18nKey))}</span>
+            </button>
+          `).join("")}
+        </div>
+        <div class="ed-sec-head">
+          <div class="ed-sec-lbl" id="ed-lbl-res-chips">Chip Sensor &amp; Hardware</div>
+          <div class="ed-sec-btns">
+            <button type="button" class="ed-mini-link" id="res-reset">Default</button>
+            <button type="button" class="ed-mini-link" id="res-clear">Kosongkan</button>
+          </div>
+        </div>
+        <div class="ed-sec-sub" id="ed-sub-res-chips">Pilih &amp; seret (drag &amp; drop) chip di bawah Sumber Daya NAS atau mode Modular Chip</div>
+        <div class="ed-chip-grid" id="ed-resource-chips">
+          ${RESOURCE_CHIP_DEFS.map(([k, i18nKey]) => `
+            <button type="button" class="ed-chip" id="res-chip-${k}" data-res-item="${k}" draggable="true">
+              <span class="ed-chip-ico" id="res-chip-ico-${k}"></span>
+              <span id="res-chip-lbl-${k}">${_esc(_t("id", i18nKey))}</span>
+            </button>
+          `).join("")}
+        </div>
+        <div class="ed-sec-head">
+          <div class="ed-sec-lbl" id="ed-lbl-stat-chips">Tile Ringkasan Stat</div>
+          <div class="ed-sec-btns">
+            <button type="button" class="ed-mini-link" id="stat-reset">Default</button>
+            <button type="button" class="ed-mini-link" id="stat-clear">Kosongkan</button>
+          </div>
+        </div>
+        <div class="ed-sec-sub" id="ed-sub-stat-chips">Pilih &amp; seret (drag &amp; drop) tile yang ditampilkan pada Ringkasan Stat</div>
+        <div class="ed-chip-grid" id="ed-stat-chips">
+          ${STAT_ITEM_DEFS.map(([k, i18nKey]) => `
+            <button type="button" class="ed-chip" id="stat-chip-${k}" data-stat-item="${k}" draggable="true">
+              <span class="ed-chip-ico" id="stat-chip-ico-${k}"></span>
+              <span id="stat-chip-lbl-${k}">${_esc(_t("id", i18nKey))}</span>
             </button>
           `).join("")}
         </div>
@@ -4663,43 +5017,9 @@ class ZimaOSCardEditor extends HTMLElement {
       });
     });
 
-    for (const [k] of HEADER_CHIP_DEFS) {
-      const chipBtn = root.getElementById(`hdr-chip-${k}`);
-      if (!chipBtn) continue;
-      chipBtn.addEventListener("click", () => {
-        const cur = Array.isArray(this._config.header_items)
-          ? [...this._config.header_items]
-          : [...DEFAULT_HEADER_ITEMS];
-        const next = cur.includes(k) ? cur.filter((item) => item !== k) : [...cur, k];
-        this._emit({ ...this._config, header_items: next });
-        this._sync();
-      });
-      chipBtn.addEventListener("dragstart", (e) => {
-        this._dragHdr = k;
-        chipBtn.classList.add("is-dragging");
-        if (e.dataTransfer) {
-          e.dataTransfer.effectAllowed = "move";
-          e.dataTransfer.setData("text/plain", k);
-        }
-      });
-      chipBtn.addEventListener("dragover", (e) => {
-        if (!this._dragHdr || this._dragHdr === k) return;
-        if (typeof e.preventDefault === "function") e.preventDefault();
-        chipBtn.classList.add("drag-over");
-      });
-      chipBtn.addEventListener("dragleave", () => chipBtn.classList.remove("drag-over"));
-      chipBtn.addEventListener("drop", (e) => {
-        if (typeof e.preventDefault === "function") e.preventDefault();
-        chipBtn.classList.remove("drag-over");
-        const dragKey = this._dragHdr;
-        this._dragHdr = null;
-        this._reorderHeaderItem(dragKey, k);
-      });
-      chipBtn.addEventListener("dragend", () => {
-        this._dragHdr = null;
-        chipBtn.classList.remove("is-dragging");
-      });
-    }
+    this._bindChipGroup(HEADER_CHIP_DEFS, "hdr", "header_items", DEFAULT_HEADER_ITEMS);
+    this._bindChipGroup(RESOURCE_CHIP_DEFS, "res", "resource_chips", DEFAULT_RESOURCE_CHIPS);
+    this._bindChipGroup(STAT_ITEM_DEFS, "stat", "stat_items", DEFAULT_STAT_ITEMS);
 
     for (const [k] of OVERVIEW_SECTIONS) {
       const upBtn = root.getElementById(`sec-up-${k}`);
@@ -4765,6 +5085,16 @@ class ZimaOSCardEditor extends HTMLElement {
         "ed-lbl-max": _t(lang, "edMaxApps"),
         "ed-lbl-hdr-chips": _t(lang, "edHdrChipsTitle"),
         "ed-sub-hdr-chips": _t(lang, "edHdrChipsSub"),
+        "ed-lbl-res-chips": _t(lang, "edResChipsTitle"),
+        "ed-sub-res-chips": _t(lang, "edResChipsSub"),
+        "ed-lbl-stat-chips": _t(lang, "edStatChipsTitle"),
+        "ed-sub-stat-chips": _t(lang, "edStatChipsSub"),
+        "hdr-reset": _t(lang, "btnChipDefault"),
+        "hdr-clear": _t(lang, "btnChipClear"),
+        "res-reset": _t(lang, "btnChipDefault"),
+        "res-clear": _t(lang, "btnChipClear"),
+        "stat-reset": _t(lang, "btnChipDefault"),
+        "stat-clear": _t(lang, "btnChipClear"),
         "ed-lbl-sec-order": _t(lang, "edSecOrderTitle"),
         "ed-sub-sec-order": _t(lang, "edSecOrderSub"),
         "ed-sec-opts": _t(lang, "edOptionsHdr"),
@@ -4784,6 +5114,12 @@ class ZimaOSCardEditor extends HTMLElement {
       }
       for (const [hdrKey, i18nKey] of HEADER_CHIP_DEFS) {
         lblMap[`hdr-chip-lbl-${hdrKey}`] = _t(lang, i18nKey);
+      }
+      for (const [resKey, i18nKey] of RESOURCE_CHIP_DEFS) {
+        lblMap[`res-chip-lbl-${resKey}`] = _t(lang, i18nKey);
+      }
+      for (const [statKey, i18nKey] of STAT_ITEM_DEFS) {
+        lblMap[`stat-chip-lbl-${statKey}`] = _t(lang, i18nKey);
       }
       for (const [, showKey, i18nKey] of OVERVIEW_SECTIONS) {
         lblMap[`chk-lbl-${showKey}`] = _t(lang, i18nKey);
@@ -4889,23 +5225,11 @@ class ZimaOSCardEditor extends HTMLElement {
 
     const checkSvg = '<svg width="12" height="12" viewBox="0 0 24 24"><path d="M9.55 17.65 4.9 13l1.4-1.4 3.25 3.25 7.45-7.45 1.4 1.4-8.85 8.85Z" fill="currentColor"/></svg>';
     const hdrList = Array.isArray(c.header_items) ? c.header_items : DEFAULT_HEADER_ITEMS;
-    const activeItems = new Set(hdrList);
-    HEADER_CHIP_DEFS.forEach(([k], defIdx) => {
-      const selected = activeItems.has(k);
-      const chipBtn = root.getElementById(`hdr-chip-${k}`);
-      if (chipBtn) {
-        chipBtn.classList.toggle("is-selected", selected);
-        const ordStr = String(selected ? hdrList.indexOf(k) : (99 + defIdx));
-        if (chipBtn.style && chipBtn.style.order !== ordStr) {
-          chipBtn.style.order = ordStr;
-          if (typeof chipBtn.style.setProperty === "function") chipBtn.style.setProperty("order", ordStr);
-        }
-      }
-      const chipIco = root.getElementById(`hdr-chip-ico-${k}`);
-      if (chipIco && chipIco.innerHTML !== (selected ? checkSvg : "")) {
-        chipIco.innerHTML = selected ? checkSvg : "";
-      }
-    });
+    const resList = Array.isArray(c.resource_chips) ? c.resource_chips : DEFAULT_RESOURCE_CHIPS;
+    const statList = Array.isArray(c.stat_items) ? c.stat_items : DEFAULT_STAT_ITEMS;
+    this._syncChipGroup(HEADER_CHIP_DEFS, "hdr", hdrList, checkSvg);
+    this._syncChipGroup(RESOURCE_CHIP_DEFS, "res", resList, checkSvg);
+    this._syncChipGroup(STAT_ITEM_DEFS, "stat", statList, checkSvg);
 
     const secOrder = Array.isArray(c.section_order) && c.section_order.length
       ? c.section_order
