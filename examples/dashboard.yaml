@@ -6,6 +6,7 @@ views:
     cards:
       - type: custom:zimaos-card
         title: ZimaOS NAS
+        card_mode: full
         color_theme: auto
         theme_mode: auto
         network_style: fiber
@@ -14,10 +15,27 @@ views:
         layout: tabbed
         default_tab: overview
         animations: true
+        show_header: true
+        show_header_status: true
+        show_header_icon: true
+        header_items:
+          - model
+          - version
+          - uptime
+          - cpu
+          - cpu_power
+        section_order:
+          - resources
+          - network
+          - bays
+          - stats
         show_resources: true
         show_network: true
         show_storage: true
+        show_stats: true
         show_apps: true
+        show_storage_tab: true
+        show_system: true
         compact: false
         max_apps: 12
 
@@ -33,3 +51,34 @@ views:
             name: Download (Mbps)
           - entity: sensor.zimaos_192_168_1_100_network_upload
             name: Upload (Mbps)
+
+  - title: Modular Drag & Drop
+    path: zimaos-modular
+    icon: mdi:view-dashboard-edit
+    cards:
+      - type: custom:zimaos-card
+        card_mode: header
+        header_items:
+          - model
+          - version
+          - ip
+          - uptime
+          - cpu_power
+          - apps
+      - type: custom:zimaos-card
+        card_mode: resources
+      - type: custom:zimaos-card
+        card_mode: network
+        network_style: fiber
+        network_speed_mode: realtime
+      - type: custom:zimaos-card
+        card_mode: bays
+      - type: custom:zimaos-card
+        card_mode: stats
+      - type: custom:zimaos-card
+        card_mode: apps
+        max_apps: 8
+      - type: custom:zimaos-card
+        card_mode: storage
+      - type: custom:zimaos-card
+        card_mode: system

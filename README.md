@@ -5,7 +5,7 @@
 # ZimaOS untuk Home Assistant
 
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg?style=for-the-badge)](https://github.com/hacs/integration)
-[![Version](https://img.shields.io/badge/Version-2.3.0-2ea44f.svg?style=for-the-badge)](https://github.com/eriksihabudin/ha-zimaos)
+[![Version](https://img.shields.io/badge/Version-2.4.0-2ea44f.svg?style=for-the-badge)](https://github.com/eriksihabudin/ha-zimaos)
 [![CI & HACS Validation](https://github.com/eriksihabudin/ha-zimaos/actions/workflows/ci.yml/badge.svg?style=for-the-badge)](https://github.com/eriksihabudin/ha-zimaos/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=for-the-badge)](LICENSE)
 
@@ -39,7 +39,7 @@ Integrasi **100% lokal** (*local polling*) untuk NAS **ZimaOS** (ZimaCube, ZimaB
 
 ---
 
-## 🧩 Struktur & Kategori Entitas Home Assistant (`v2.3.0`)
+## 🧩 Struktur & Kategori Entitas Home Assistant (`v2.4.0`)
 
 Entitas yang opsional (seperti suhu CPU jika hardware tidak melaporkannya, daya CPU RAPL, GPU, UPS, RAID, ZVM Virtual Machine, atau SMB) **hanya dibuat otomatis bila endpoint/hardware tersedia** agar dashboard bersih tanpa entitas `Unknown`. Bila aplikasi Docker atau disk dihapus dari ZimaOS, entitas terkait otomatis berubah menjadi `Unavailable`.
 
@@ -86,10 +86,13 @@ Integrasi ini otomatis mendaftarkan Lovelace Custom Card interaktif & **Visual E
 ### Cara Memasang Card
 1. Setelah install/update dan restart Home Assistant, lakukan **Hard Refresh (`Ctrl+Shift+R`)** pada browser atau bersihkan cache Companion App.
 2. Buka Dashboard → **Edit Dashboard** → **+ Add Card** → cari **`ZimaOS Command Center Card`**.
-3. *(Khusus mode Dashboard YAML manual strict)*: tambahkan resource `/zimaos/zimaos-card.js?v=2.3.0` dengan tipe `module`.
+3. *(Khusus mode Dashboard YAML manual strict)*: tambahkan resource `/zimaos/zimaos-card.js?v=2.4.0` dengan tipe `module`.
 
-### Fitur Utama Card (`v2.3.0` — Native HA Experience, Tap-to-History & Auto Bahasa ID/EN)
-- **Tap Metrik → Grafik Riwayat HA (`hass-more-info`) & Chip Daya Live:** Klik langsung gauge CPU, Memori, Storage, kartu Download/Upload, chip suhu/daya (`CPU: W`), atau banner **Update Tersedia** untuk membuka dialog riwayat & release notes bawaan Home Assistant.
+### Fitur Utama Card (`v2.4.0` — Modular Cards, Drag & Drop Tata Letak, Chip Header & Klik Riwayat)
+- **Mode Card Modular (`card_mode`) & Drag-and-Drop Dashboard HA:** Selain mode `full` (keseluruhan dashboard), Anda dapat memilih mode modular per bagian (`header`, `resources`, `network`, `bays`, `stats`, `apps`, `storage`, `system`) untuk dipasang terpisah dan diseret bebas (*drag & drop*) ke mana saja di Grid / Sections Dashboard Home Assistant (`getCardSize()` & `getGridOptions()` menyesuaikan otomatis).
+- **Drag & Drop Urutan Bagian & Chip Info Header (`section_order` & `header_items`):** Atur urutan tampil bagian Ringkasan lewat *drag & drop* atau tombol `↑` / `↓`, pilih hingga **14 jenis chip real-time di header** (`model`, `version`, `uptime`, `ip`, `cpu`, `cpu_temp`, `cpu_power`, `memory`, `storage`, `traffic`, `apps`, `disk_temp`, `arch`, `kernel`) beserta urutannya secara visual, serta kontrol tampil/sembunyi untuk header, badge status, ikon NAS, setiap seksi, maupun masing-masing tab (`show_header`, `show_header_status`, `show_header_icon`, `show_resources`, `show_network`, `show_storage`, `show_stats`, `show_apps`, `show_storage_tab`, `show_system`).
+- **Tap Kartu Metrik, Chip, Storage & Sistem → Grafik Riwayat HA (`hass-more-info`):** Klik langsung pill status **Online/Offline**, **Banner Update**, **Gauge CPU**, **Memori**, **Storage**, seluruh chip daya/suhu/GPU/UPS/VM, kartu **Download/Upload**, badge **S.M.A.R.T.**, bar **Volume/RAID/Disk**, baris **Host/GPU/UPS/VM** di tab Sistem, serta tombol **Riwayat** di detail aplikasi untuk membuka dialog grafik riwayat bawaan Home Assistant (atau salin **IP / Kernel / Hostname** ke clipboard dengan sekali klik).
+- **Visual Card Editor M3 Anti-Scroll-Jump:** Editor konfigurasi mempertahankan posisi scroll kontainer dialog lintas Shadow DOM saat Anda mengklik sakelar atau mengubah urutan bagian, tanpa membangun ulang preview card untuk seksi yang tidak berubah.
 - **Dukungan Multi-Bahasa (`Indonesia` & `English` Otomatis):** Mengikuti pengaturan bahasa Home Assistant (`hass.language`) secara otomatis atau dapat dipilih lewat opsi **`language`** di Visual Editor.
 - **Harmoni Tema Home Assistant & 7 Preset Warna:** Memakai hierarki netral *Surface Container* M3 (`surface-container-lowest` hingga `highest`) dengan satu keluarga aksen tonal senada agar menyatu alami di Dark Mode maupun Light Mode Home Assistant — lengkap dengan 7 pilihan **Tema Warna** (`Auto HA`, `ZimaOS Blue`, `Teal Ocean`, `Violet Indigo`, `Warm Amber`, `Rose Coral`, `Monochrome Slate`) serta **Mode Tema** (`Otomatis`, `Gelap`, `Terang`) dan token status semantik (`Success`, `Warning`, `Error`) berkontras tinggi.
 - **6 Gaya Network Flow Bridge & Animasi Real-Time:** Pemilih visual `network_style` (**Fiber-Optic**, **Ethernet**, **Spectrum**, **Rail + Pill**, **Wavy M3**, atau **Sembunyikan**) serta `network_speed_mode` (**Realtime** menyesuaikan kecepatan Download/Upload Mbit/s tanpa stutter lewat `playbackRate`, **Konstan**, atau **Statis**) lengkap dengan grafik sparkline.
@@ -104,6 +107,7 @@ Integrasi ini otomatis mendaftarkan Lovelace Custom Card interaktif & **Visual E
 ```yaml
 type: custom:zimaos-card
 title: ZimaOS NAS
+card_mode: full
 color_theme: auto
 theme_mode: auto
 network_style: fiber
@@ -112,10 +116,25 @@ language: auto
 layout: tabbed
 default_tab: overview
 animations: true
+show_header: true
+show_header_status: true
+show_header_icon: true
+header_items:
+  - model
+  - version
+  - uptime
+section_order:
+  - resources
+  - network
+  - bays
+  - stats
 show_resources: true
 show_network: true
 show_storage: true
+show_stats: true
 show_apps: true
+show_storage_tab: true
+show_system: true
 compact: false
 max_apps: 12
 ```
@@ -124,18 +143,27 @@ max_apps: 12
 | :--- | :--- | :--- |
 | `title` | *otomatis* | Judul header card (kosongkan untuk memakai nama perangkat NAS). |
 | `device_id` | *otomatis* | ID perangkat ZimaOS di HA (opsional jika hanya ada 1 NAS). |
+| `card_mode` | `full` | Mode card lengkap (`full`) atau modular per bagian (`header`, `resources`, `network`, `bays`, `stats`, `apps`, `storage`, `system`). |
 | `color_theme` | `auto` | Preset aksen warna: `auto` (ikut tema HA), `zimaos`, `teal`, `violet`, `amber`, `rose`, atau `monochrome`. |
 | `theme_mode` | `auto` | Mode terang/gelap: `auto` (ikut tema HA), `dark`, atau `light`. |
 | `network_style` | `fiber` | Gaya bridge trafik jaringan: `fiber`, `ethernet`, `spectrum`, `rail`, `wavy`, atau `none` (sembunyikan). |
 | `network_speed_mode` | `realtime` | Kecepatan animasi trafik: `realtime` (sesuai Mbit/s live), `constant`, atau `off` (statis). |
 | `language` | `auto` | Bahasa card: `auto` (mengikuti bahasa HA), `id` (Indonesia), atau `en` (English). |
-| `layout` | `tabbed` | `tabbed` (4 tab rapi) atau `stacked` (semua panel terbuka). |
+| `layout` | `tabbed` | `tabbed` (tab terpisah) atau `stacked` (semua panel terbuka). |
 | `default_tab` | `overview` | Tab awal: `overview`, `apps`, `storage`, atau `system`. |
 | `animations` | `true` | Aktifkan animasi aliran trafik jaringan, LED bay, dan transisi UI. |
+| `show_header` | `true` | Tampilkan atau sembunyikan banner header NAS di mode `full`. |
+| `show_header_status` | `true` | Tampilkan pill status **Online/Offline** pada header. |
+| `show_header_icon` | `true` | Tampilkan emblem ikon ZimaOS pada header. |
+| `header_items` | `["model", "version", "uptime"]` | Daftar & urutan chip info pada header (`model`, `version`, `uptime`, `ip`, `cpu`, `cpu_temp`, `cpu_power`, `memory`, `storage`, `traffic`, `apps`, `disk_temp`, `arch`, `kernel`). |
+| `section_order` | `["resources", "network", "bays", "stats"]` | Urutan bagian pada tab Ringkasan (bisa diurutkan dengan *drag & drop* di Visual Editor). |
 | `show_resources` | `true` | Tampilkan gauge CPU, Memory, dan Storage. |
 | `show_network` | `true` | Tampilkan grafik sparkline Download/Upload jaringan. |
-| `show_storage` | `true` | Tampilkan slot drive bay interaktif & ringkasan pool/RAID. |
-| `show_apps` | `true` | Tampilkan ringkasan dan daftar kontrol aplikasi Docker. |
+| `show_storage` | `true` | Tampilkan slot drive bay interaktif & ringkasan disk di Ringkasan (`show_bays` didukung sebagai alias). |
+| `show_stats` | `true` | Tampilkan tile ringkasan aplikasi aktif, update app, volume pool, dan RAID/USB. |
+| `show_apps` | `true` | Tampilkan atau sembunyikan tab **Aplikasi** beserta kontrol aplikasi Docker. |
+| `show_storage_tab` | `true` | Tampilkan atau sembunyikan tab **Storage** detail (Pool, RAID, S.M.A.R.T. & USB). |
+| `show_system` | `true` | Tampilkan atau sembunyikan tab **Sistem** (Host, GPU, UPS, VM & kontrol daya). |
 | `compact` | `false` | Mode tampilan lebih ringkas. |
 | `max_apps` | `12` | Jumlah maksimum aplikasi yang ditampilkan di tab Aplikasi. |
 

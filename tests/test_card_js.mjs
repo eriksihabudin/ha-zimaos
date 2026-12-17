@@ -14,6 +14,7 @@ class FakeElement {
       setProperty: (k, v) => {
         this.style[k] = v;
       },
+      getPropertyValue: (k) => this.style[k] || "",
     };
     this.children = [];
     this.parentElement = null;
@@ -89,8 +90,15 @@ class FakeShadowRoot extends FakeElement {
   querySelectorAll(selector) {
     if (selector === "input[type='checkbox']") {
       return [...this._innerHTML.matchAll(/data-key="([^"]+)"/g)].map((m) => {
+        const key = m[1];
+        const existing = this._byId.get(`chk-inp-${key}`);
+        if (existing) {
+          existing.dataset.key = key;
+          return existing;
+        }
         const el = new FakeElement("input");
-        el.dataset.key = m[1];
+        el.id = `chk-inp-${key}`;
+        el.dataset.key = key;
         return el;
       });
     }
@@ -538,9 +546,298 @@ ed2Title.value = "Home NAS";
 ed2.shadowRoot.activeElement = ed2Title;
 ed2.hass = { language: "en", devices: mockHass.devices };
 assert.equal(ed2.shadowRoot.getElementById("ed-lbl-layout").textContent, "Layout Mode");
+assert.equal(ed2.shadowRoot.getElementById("ed-lbl-card-mode").textContent, "Card Mode (Full / Modular Section)");
+assert.equal(ed2.shadowRoot.getElementById("hdr-chip-lbl-cpu_power").textContent, "CPU Power");
+assert.equal(ed2.shadowRoot.getElementById("chk-lbl-show_header").textContent, "Show NAS Header Banner");
+assert.equal(ed2.shadowRoot.getElementById("chk-lbl-show_stats").textContent, "Stat & Pool Summary");
 assert.strictEqual(ed2.shadowRoot.getElementById("ed-title"), ed2Title);
 assert.equal(ed2Title.value, "Home NAS");
 ed2.disconnectedCallback();
 
+// v2.4.0: Stub config, 14 Hero Header Chips, Modular Cards, Drag & Drop, All More-Info & Scroll-Jump Stability
+assert.equal(stubCfg.card_mode, "full");
+assert.deepEqual(stubCfg.header_items, ["model", "version", "uptime"]);
+assert.deepEqual(stubCfg.section_order, ["resources", "network", "bays", "stats"]);
+assert.equal(stubCfg.show_header, true);
+assert.equal(stubCfg.show_header_status, true);
+assert.equal(stubCfg.show_header_icon, true);
+assert.equal(stubCfg.show_stats, true);
+assert.equal(stubCfg.show_storage_tab, true);
+assert.equal(stubCfg.show_system, true);
+
+// Extend mockHass with per-volume, per-disk, per-raid, app update, uptime, GPU, UPS, VM, SMB, and diskTemp entities
+const v24Hass = {
+  ...mockHass,
+  entities: {
+    ...mockHass.entities,
+    "sensor.z_uptime": { entity_id: "sensor.z_uptime", platform: "zimaos", device_id: "dev1" },
+    "sensor.z_cpu_temp": { entity_id: "sensor.z_cpu_temp", platform: "zimaos", device_id: "dev1" },
+    "sensor.z_disk_max": { entity_id: "sensor.z_disk_max", platform: "zimaos", device_id: "dev1" },
+    "sensor.z_vol_data": { entity_id: "sensor.z_vol_data", platform: "zimaos", device_id: "dev1" },
+    "sensor.z_disk_sda": { entity_id: "sensor.z_disk_sda", platform: "zimaos", device_id: "dev1" },
+    "sensor.z_raid_md0": { entity_id: "sensor.z_raid_md0", platform: "zimaos", device_id: "dev1" },
+    "sensor.z_gpu": { entity_id: "sensor.z_gpu", platform: "zimaos", device_id: "dev1" },
+    "sensor.z_ups_bat": { entity_id: "sensor.z_ups_bat", platform: "zimaos", device_id: "dev1" },
+    "binary_sensor.z_ups_on": { entity_id: "binary_sensor.z_ups_on", platform: "zimaos", device_id: "dev1" },
+    "sensor.z_vms": { entity_id: "sensor.z_vms", platform: "zimaos", device_id: "dev1" },
+    "sensor.z_smb": { entity_id: "sensor.z_smb", platform: "zimaos", device_id: "dev1" },
+    "sensor.z_usb": { entity_id: "sensor.z_usb", platform: "zimaos", device_id: "dev1" },
+    "binary_sensor.z_st_prob": { entity_id: "binary_sensor.z_st_prob", platform: "zimaos", device_id: "dev1" },
+    "binary_sensor.z_raid_prob": { entity_id: "binary_sensor.z_raid_prob", platform: "zimaos", device_id: "dev1" },
+    "update.z_app_plex": { entity_id: "update.z_app_plex", platform: "zimaos", device_id: "dev1" },
+  },
+  states: {
+    ...mockHass.states,
+    "sensor.z_info": {
+      ...mockHass.states["sensor.z_info"],
+      attributes: {
+        ...mockHass.states["sensor.z_info"].attributes,
+        kernel_version: "6.18.9",
+        gpu: { name: "Intel UHD 730", usage_pct: 12, temperature: 45 },
+        ups: { name: "APC UPS", online: true, battery_pct: 100, load_pct: 15 },
+        vms: [{ name: "VM-Test", state: "running", running: true, cpu_cores: 2, memory_mb: 2048 }],
+      },
+    },
+    "sensor.z_down": { entity_id: "sensor.z_down", state: "85.2", attributes: { entity_role: "net_download", interfaces: ["enp2s0"] } },
+    "sensor.z_up": { entity_id: "sensor.z_up", state: "14.6", attributes: { entity_role: "net_upload", interfaces: ["enp2s0"] } },
+    "sensor.z_uptime": { entity_id: "sensor.z_uptime", state: "7200", attributes: { entity_role: "uptime" } },
+    "sensor.z_cpu_temp": { entity_id: "sensor.z_cpu_temp", state: "46", attributes: { entity_role: "cpu_temperature" } },
+    "sensor.z_disk_max": { entity_id: "sensor.z_disk_max", state: "42", attributes: { entity_role: "disk_max_temp" } },
+    "sensor.z_vol_data": { entity_id: "sensor.z_vol_data", state: "45.0", attributes: { entity_role: "volume_usage", volume_id: "data" } },
+    "sensor.z_disk_sda": { entity_id: "sensor.z_disk_sda", state: "Healthy", attributes: { entity_role: "disk_status", disk_id: "sda" } },
+    "sensor.z_raid_md0": { entity_id: "sensor.z_raid_md0", state: "clean", attributes: { entity_role: "raid_status", raid_id: "md0" } },
+    "sensor.z_gpu": { entity_id: "sensor.z_gpu", state: "12", attributes: { entity_role: "gpu_usage" } },
+    "sensor.z_ups_bat": { entity_id: "sensor.z_ups_bat", state: "100", attributes: { entity_role: "ups_battery" } },
+    "binary_sensor.z_ups_on": { entity_id: "binary_sensor.z_ups_on", state: "on", attributes: { entity_role: "ups_online" } },
+    "sensor.z_vms": { entity_id: "sensor.z_vms", state: "1", attributes: { entity_role: "vms_running" } },
+    "sensor.z_smb": { entity_id: "sensor.z_smb", state: "2", attributes: { entity_role: "smb_shares" } },
+    "sensor.z_usb": { entity_id: "sensor.z_usb", state: "0", attributes: { entity_role: "usb_drives" } },
+    "binary_sensor.z_st_prob": { entity_id: "binary_sensor.z_st_prob", state: "off", attributes: { entity_role: "storage_problem" } },
+    "binary_sensor.z_raid_prob": { entity_id: "binary_sensor.z_raid_prob", state: "off", attributes: { entity_role: "raid_problem" } },
+    "update.z_app_plex": { entity_id: "update.z_app_plex", state: "on", attributes: { entity_role: "app_update_entity", app_id: "plex" } },
+  },
+};
+
+// All 14 header_items chips + copy-text + header visibility toggles
+const hdrCard = document.createElement("zimaos-card");
+const allHeaderItems = [
+  "model", "version", "uptime", "ip", "cpu", "cpu_temp", "cpu_power",
+  "memory", "storage", "traffic", "apps", "disk_temp", "arch", "kernel",
+];
+hdrCard.setConfig({ type: "custom:zimaos-card", header_items: allHeaderItems, language: "id" });
+hdrCard.hass = v24Hass;
+const allHdrHtml = hdrCard.shadowRoot.getElementById("sec-header").innerHTML;
+for (const expectedText of [
+  "ZimaCube Pro", "v1.8.1", "2j 0m", "192.168.1.100", "CPU 28%",
+  "46°C", "11.8W", "RAM 52%", "Storage 45%", "85.2", "14.6 Mbit/s",
+  "1/2 App", "Disk 42°C", "AMD64", "6.18.9",
+]) {
+  assert.ok(allHdrHtml.includes(expectedText), `Missing header chip text: ${expectedText}`);
+}
+assert.ok(allHdrHtml.includes('data-action="copy-text" data-value="192.168.1.100"'));
+assert.ok(allHdrHtml.includes('data-action="copy-text" data-value="6.18.9"'));
+assert.ok(allHdrHtml.includes('data-action="jump-apps"'));
+assert.ok(allHdrHtml.includes('data-action="more-info" data-entity="binary_sensor.z_online"'));
+
+hdrCard._handleClick({ target: { closest: () => ({ dataset: { action: "copy-text", value: "192.168.1.100", label: "IP NAS" } }) } });
+assert.ok(hdrCard.shadowRoot.getElementById("sec-toast").innerHTML.includes("192.168.1.100"));
+
+hdrCard.setConfig({
+  type: "custom:zimaos-card",
+  header_items: [],
+  show_header_status: false,
+  show_header_icon: false,
+});
+const bareHdrHtml = hdrCard.shadowRoot.getElementById("sec-header").innerHTML;
+assert.ok(!bareHdrHtml.includes("hdr-sub"));
+assert.ok(!bareHdrHtml.includes("hero-eyebrow"));
+assert.ok(!bareHdrHtml.includes("nas-cookie-bg"));
+assert.ok(bareHdrHtml.includes("ZimaNAS"));
+hdrCard.disconnectedCallback();
+
+// Editor v2.4.0: card_mode, header_items toggle & drag/drop, section_order arrows & drag/drop, global checkboxes
+const modEd = ZimaOSCard.getConfigElement();
+const modEdEvents = [];
+modEd.addEventListener("config-changed", (ev) => modEdEvents.push(ev.detail.config));
+modEd.setConfig({ ...stubCfg, header_items: ["model", "version", "uptime"] });
+
+const edModeSel = modEd.shadowRoot.getElementById("ed-card-mode");
+edModeSel.dispatchEvent({ type: "change", target: { value: "network" } });
+assert.equal(modEdEvents.at(-1).card_mode, "network");
+assert.equal(modEd.shadowRoot.getElementById("ed-mod-hint").classList.contains("hidden"), false);
+edModeSel.dispatchEvent({ type: "change", target: { value: "full" } });
+assert.equal(modEd.shadowRoot.getElementById("ed-mod-hint").classList.contains("hidden"), true);
+
+modEd.shadowRoot.getElementById("sec-up-network").dispatchEvent({ type: "click" });
+assert.deepEqual(modEdEvents.at(-1).section_order, ["network", "resources", "bays", "stats"]);
+
+const rowNet = modEd.shadowRoot.getElementById("sec-row-network");
+const rowStats = modEd.shadowRoot.getElementById("sec-row-stats");
+rowNet.dispatchEvent({ type: "dragstart", dataTransfer: { setData() {} } });
+rowStats.dispatchEvent({ type: "drop", preventDefault() {} });
+assert.deepEqual(modEdEvents.at(-1).section_order, ["resources", "bays", "stats", "network"]);
+
+const chipPower = modEd.shadowRoot.getElementById("hdr-chip-cpu_power");
+const chipModel = modEd.shadowRoot.getElementById("hdr-chip-model");
+chipPower.dispatchEvent({ type: "click" });
+assert.deepEqual(modEdEvents.at(-1).header_items, ["model", "version", "uptime", "cpu_power"]);
+chipPower.dispatchEvent({ type: "dragstart", dataTransfer: { setData() {} } });
+chipModel.dispatchEvent({ type: "drop", preventDefault() {} });
+assert.deepEqual(modEdEvents.at(-1).header_items, ["cpu_power", "model", "version", "uptime"]);
+
+const chkHdr = modEd.shadowRoot.getElementById("chk-inp-show_header");
+chkHdr.checked = false;
+chkHdr.dispatchEvent({ type: "change", target: chkHdr });
+assert.equal(modEdEvents.at(-1).show_header, false);
+
+// Anti-scroll-jump regression & boundary focus prevention checks
+const edHtmlFull = modEd.shadowRoot.innerHTML;
+assert.ok(edHtmlFull.includes("overflow-anchor: none"));
+assert.ok(edHtmlFull.includes("position: relative; overflow: hidden;"));
+assert.ok(edHtmlFull.includes("inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0;"));
+modEd.disconnectedCallback();
+
+const scrollEd = ZimaOSCard.getConfigElement();
+const fakeScroller = { scrollHeight: 1700, clientHeight: 620, scrollTop: 320, parentElement: null };
+scrollEd.getRootNode = () => ({ host: fakeScroller });
+scrollEd.setConfig({ ...stubCfg, header_items: ["model", "version"] });
+scrollEd.addEventListener("config-changed", () => {
+  fakeScroller.scrollTop = 1100;
+});
+scrollEd.shadowRoot.getElementById("hdr-chip-cpu_power").dispatchEvent({ type: "click" });
+assert.equal(fakeScroller.scrollTop, 320);
+
+scrollEd.setConfig({ ...stubCfg, section_order: ["resources", "network", "bays", "stats"] });
+const upNetBtn = scrollEd.shadowRoot.getElementById("sec-up-network");
+const dnNetBtn = scrollEd.shadowRoot.getElementById("sec-down-network");
+scrollEd.shadowRoot.activeElement = upNetBtn;
+let focusOpts = null;
+dnNetBtn.focus = (opts) => {
+  focusOpts = opts;
+};
+upNetBtn.dispatchEvent({ type: "click" });
+assert.equal(upNetBtn.disabled, true);
+assert.deepEqual(focusOpts, { preventScroll: true });
+scrollEd.disconnectedCallback();
+
+// Full mode section ordering, tab hiding, differential setConfig, modular card isolation & all more-info targets
+const modCard = document.createElement("zimaos-card");
+modCard.setConfig({
+  type: "custom:zimaos-card",
+  show_header: false,
+  layout: "stacked",
+  section_order: ["bays", "stats", "network", "resources"],
+  show_apps: false,
+  show_storage_tab: true,
+  show_system: false,
+});
+modCard.hass = v24Hass;
+const msr = modCard.shadowRoot;
+assert.ok(msr.innerHTML.includes("overflow-anchor: none"));
+assert.equal(msr.getElementById("sec-header").classList.contains("hidden"), true);
+assert.equal(msr.getElementById("tab-apps").classList.contains("hidden"), true);
+assert.equal(msr.getElementById("tab-system").classList.contains("hidden"), true);
+assert.equal(msr.getElementById("tab-storage").classList.contains("hidden"), false);
+assert.equal(msr.getElementById("sec-bays").style.getPropertyValue("order"), "0");
+assert.equal(msr.getElementById("sec-stats").style.getPropertyValue("order"), "1");
+assert.equal(msr.getElementById("sec-network-wrap").style.getPropertyValue("order"), "2");
+assert.equal(msr.getElementById("sec-resources").style.getPropertyValue("order"), "3");
+assert.equal(msr.getElementById("sec-bays").classList.contains("no-top-gap"), true);
+
+// Clickable more-info assertions in Resources, Network, Bays, Storage, System, and App detail
+assert.ok(msr.getElementById("sec-resources").innerHTML.includes('data-action="more-info" data-entity="sensor.z_cpu"'));
+assert.ok(msr.getElementById("sec-resources").innerHTML.includes('data-action="more-info" data-entity="sensor.z_cpu_power"'));
+assert.ok(msr.getElementById("sec-resources").innerHTML.includes('data-action="more-info" data-entity="sensor.z_mem"'));
+assert.ok(msr.getElementById("sec-resources").innerHTML.includes('data-action="more-info" data-entity="sensor.z_storage"'));
+assert.ok(msr.getElementById("sec-resources").innerHTML.includes('data-action="more-info" data-entity="sensor.z_uptime"'));
+assert.equal(msr.getElementById("net-iface-meta").dataset.action, "more-info");
+assert.equal(msr.getElementById("net-iface-meta").dataset.entity, "sensor.z_down");
+assert.ok(msr.getElementById("sec-network").innerHTML.includes('data-action="more-info" data-entity="sensor.z_down"'));
+assert.ok(msr.getElementById("sec-network").innerHTML.includes('data-action="more-info" data-entity="sensor.z_up"'));
+assert.ok(msr.getElementById("sec-bays").innerHTML.includes('data-action="more-info" data-entity="binary_sensor.z_st_prob"'));
+assert.ok(msr.getElementById("sec-storage").innerHTML.includes('data-action="more-info" data-entity="sensor.z_vol_data"'));
+assert.ok(msr.getElementById("sec-storage").innerHTML.includes('data-action="more-info" data-entity="sensor.z_disk_sda"'));
+assert.ok(msr.getElementById("sec-storage").innerHTML.includes('data-action="more-info" data-entity="sensor.z_raid_md0"'));
+assert.ok(msr.getElementById("sec-system").innerHTML.includes('data-action="copy-text" data-value="ZimaNAS"'));
+assert.ok(msr.getElementById("sec-system").innerHTML.includes('data-action="more-info" data-entity="sensor.z_gpu"'));
+assert.ok(msr.getElementById("sec-system").innerHTML.includes('data-action="more-info" data-entity="sensor.z_ups_bat"'));
+assert.ok(msr.getElementById("sec-system").innerHTML.includes('data-action="more-info" data-entity="sensor.z_vms"'));
+
+// Differential setConfig skips rewriting unchanged bays section and toggles show_apps cleanly
+const baysEl = msr.getElementById("sec-bays");
+const origBaysHtml = baysEl.innerHTML;
+let baysWrites = 0;
+Object.defineProperty(baysEl, "innerHTML", {
+  configurable: true,
+  get: () => origBaysHtml,
+  set: () => {
+    baysWrites += 1;
+  },
+});
+modCard.setConfig({
+  type: "custom:zimaos-card",
+  show_header: false,
+  layout: "stacked",
+  section_order: ["bays", "stats", "network", "resources"],
+  show_apps: false,
+  show_storage_tab: true,
+  show_system: false,
+});
+assert.equal(baysWrites, 0);
+assert.ok(msr.getElementById("sec-apps").innerHTML.includes("hidden in card configuration"));
+modCard.setConfig({
+  type: "custom:zimaos-card",
+  show_header: false,
+  layout: "stacked",
+  section_order: ["bays", "stats", "network", "resources"],
+  show_apps: true,
+  show_storage_tab: true,
+  show_system: false,
+});
+assert.ok(msr.getElementById("sec-apps").innerHTML.includes("Immich"));
+delete baysEl.innerHTML;
+
+modCard._handleClick({ target: { closest: () => ({ dataset: { action: "expand-app", appId: "plex" } }) } });
+assert.ok(msr.getElementById("sec-apps").innerHTML.includes('data-action="more-info" data-entity="update.z_app_plex"'));
+
+// Every standalone modular mode sizing, isolation, and click behavior
+const modularExpectations = [
+  ["header", 2, { columns: 12, min_columns: 6, rows: 2, min_rows: 2 }, "sec-header"],
+  ["resources", 4, { columns: 6, min_columns: 4, rows: 4, min_rows: 3 }, "sec-resources"],
+  ["network", 4, { columns: 6, min_columns: 4, rows: 4, min_rows: 3 }, "sec-network-wrap"],
+  ["bays", 3, { columns: 6, min_columns: 4, rows: 3, min_rows: 2 }, "sec-bays"],
+  ["stats", 2, { columns: 6, min_columns: 4, rows: 2, min_rows: 1 }, "sec-stats"],
+  ["apps", 5, { columns: 12, min_columns: 6, rows: 5, min_rows: 3 }, "tab-apps"],
+  ["storage", 5, { columns: 12, min_columns: 6, rows: 5, min_rows: 3 }, "tab-storage"],
+  ["system", 5, { columns: 12, min_columns: 6, rows: 5, min_rows: 3 }, "tab-system"],
+];
+for (const [modeName, expSize, expGrid, expectedDomId] of modularExpectations) {
+  modCard.setConfig({
+    type: "custom:zimaos-card",
+    card_mode: modeName,
+    header_items: ["apps", "cpu_power"],
+    show_network: false,
+    show_apps: false,
+  });
+  modCard.hass = v24Hass;
+  assert.equal(msr.getElementById("card-root").classList.contains("is-modular"), true);
+  assert.equal(msr.getElementById("tab-bar").classList.contains("hidden"), true);
+  assert.equal(modCard.getCardSize(), expSize, `Card size mismatch for ${modeName}`);
+  assert.deepEqual(modCard.getGridOptions(), expGrid, `Grid options mismatch for ${modeName}`);
+  assert.equal(msr.getElementById(expectedDomId).classList.contains("hidden"), false, `${expectedDomId} should be visible in ${modeName}`);
+}
+
+modCard.setConfig({ type: "custom:zimaos-card", card_mode: "stats" });
+modCard.hass = v24Hass;
+assert.ok(msr.getElementById("sec-stats").innerHTML.includes('data-action="more-info" data-entity="sensor.z_apps"'));
+assert.ok(msr.getElementById("sec-stats").innerHTML.includes('data-action="more-info" data-entity="sensor.z_apps_up"'));
+assert.ok(msr.getElementById("sec-stats").innerHTML.includes('data-action="more-info" data-entity="sensor.z_storage"'));
+
+modCard.setConfig({ type: "custom:zimaos-card", card_mode: "header", header_items: ["apps", "cpu_power"] });
+modCard.hass = v24Hass;
+assert.ok(msr.getElementById("sec-header").innerHTML.includes('data-action="more-info" data-entity="sensor.z_apps"'));
+assert.ok(msr.getElementById("sec-header").innerHTML.includes('data-action="more-info" data-entity="sensor.z_cpu_power"'));
+
+modCard.disconnectedCallback();
 card.disconnectedCallback();
 console.log("ALL ZIMAOS CARD JS TESTS PASSED");

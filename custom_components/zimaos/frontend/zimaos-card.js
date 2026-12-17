@@ -15,12 +15,59 @@
 const DOMAIN = "zimaos";
 const CARD_TAG = "zimaos-card";
 const EDITOR_TAG = "zimaos-card-editor";
-const CARD_VERSION = "2.3.0";
+const CARD_VERSION = "2.4.0";
+
+const CARD_MODES = {
+  full: "cmFull",
+  header: "cmHeader",
+  resources: "cmResources",
+  network: "cmNetwork",
+  bays: "cmBays",
+  stats: "cmStats",
+  apps: "cmApps",
+  storage: "cmStorage",
+  system: "cmSystem",
+};
+
+const DEFAULT_SECTION_ORDER = ["resources", "network", "bays", "stats"];
+const OVERVIEW_SECTIONS = [
+  ["resources", "show_resources", "tResources"],
+  ["network", "show_network", "tNetwork"],
+  ["bays", "show_storage", "tStorage"],
+  ["stats", "show_stats", "tStats"],
+];
+const _VALID_SECTIONS = new Set(DEFAULT_SECTION_ORDER);
+const _SECTION_DOM_IDS = {
+  resources: "sec-resources",
+  network: "sec-network-wrap",
+  bays: "sec-bays",
+  stats: "sec-stats",
+};
+
+const DEFAULT_HEADER_ITEMS = ["model", "version", "uptime"];
+const HEADER_CHIP_DEFS = [
+  ["model", "hcModel"],
+  ["version", "hcVersion"],
+  ["uptime", "hcUptime"],
+  ["ip", "hcIp"],
+  ["cpu", "hcCpu"],
+  ["cpu_temp", "hcCpuTemp"],
+  ["cpu_power", "hcCpuPower"],
+  ["memory", "hcMemory"],
+  ["storage", "hcStorage"],
+  ["traffic", "hcTraffic"],
+  ["apps", "hcApps"],
+  ["disk_temp", "hcDiskTemp"],
+  ["arch", "hcArch"],
+  ["kernel", "hcKernel"],
+];
+const _VALID_HEADER_ITEMS = new Set(HEADER_CHIP_DEFS.map(([k]) => k));
 
 const DEFAULT_CONFIG = {
   type: `custom:${CARD_TAG}`,
   title: "",
   device_id: "",
+  card_mode: "full",
   color_theme: "auto",
   theme_mode: "auto",
   network_style: "fiber",
@@ -29,10 +76,18 @@ const DEFAULT_CONFIG = {
   layout: "tabbed",
   default_tab: "overview",
   animations: true,
+  show_header: true,
+  show_header_status: true,
+  show_header_icon: true,
+  header_items: [...DEFAULT_HEADER_ITEMS],
+  section_order: [...DEFAULT_SECTION_ORDER],
   show_resources: true,
   show_network: true,
   show_storage: true,
+  show_stats: true,
   show_apps: true,
+  show_storage_tab: true,
+  show_system: true,
   compact: false,
   max_apps: 12,
 };
@@ -61,6 +116,65 @@ const NETWORK_SPEED_MODES = {
   constant: "Konstan",
   off: "Statis",
 };
+
+function _normalizeConfig(rawCfg) {
+  const cfg = { ...DEFAULT_CONFIG, ...(rawCfg || {}) };
+  if (!CARD_MODES[cfg.card_mode]) cfg.card_mode = "full";
+  if (!COLOR_THEMES[cfg.color_theme]) cfg.color_theme = "auto";
+  if (!["auto", "dark", "light"].includes(cfg.theme_mode)) cfg.theme_mode = "auto";
+  if (!NETWORK_STYLES[cfg.network_style]) cfg.network_style = "fiber";
+  if (!NETWORK_SPEED_MODES[cfg.network_speed_mode]) cfg.network_speed_mode = "realtime";
+  if (!["auto", "id", "en"].includes(cfg.language)) cfg.language = "auto";
+  cfg.layout = cfg.layout === "stacked" ? "stacked" : "tabbed";
+  if (!["overview", "apps", "storage", "system"].includes(cfg.default_tab)) cfg.default_tab = "overview";
+
+  if (rawCfg && Array.isArray(rawCfg.header_items)) {
+    const dedup = [];
+    for (const rawItem of rawCfg.header_items) {
+      const k = String(rawItem || "").trim();
+      if (_VALID_HEADER_ITEMS.has(k) && !dedup.includes(k)) {
+        dedup.push(k);
+      }
+    }
+    cfg.header_items = dedup;
+  } else {
+    cfg.header_items = [...DEFAULT_HEADER_ITEMS];
+  }
+
+  if (rawCfg && Array.isArray(rawCfg.section_order)) {
+    const order = [];
+    for (const rawSec of rawCfg.section_order) {
+      const s = String(rawSec || "").trim();
+      if (_VALID_SECTIONS.has(s) && !order.includes(s)) {
+        order.push(s);
+      }
+    }
+    for (const defSec of DEFAULT_SECTION_ORDER) {
+      if (!order.includes(defSec)) order.push(defSec);
+    }
+    cfg.section_order = order;
+  } else {
+    cfg.section_order = [...DEFAULT_SECTION_ORDER];
+  }
+
+  cfg.animations = rawCfg && rawCfg.animations !== undefined ? Boolean(rawCfg.animations) : true;
+  cfg.compact = Boolean(rawCfg && rawCfg.compact);
+  cfg.show_header = rawCfg && rawCfg.show_header !== undefined ? Boolean(rawCfg.show_header) : true;
+  cfg.show_header_status = rawCfg && rawCfg.show_header_status !== undefined ? Boolean(rawCfg.show_header_status) : true;
+  cfg.show_header_icon = rawCfg && rawCfg.show_header_icon !== undefined ? Boolean(rawCfg.show_header_icon) : true;
+  cfg.show_resources = rawCfg && rawCfg.show_resources !== undefined ? Boolean(rawCfg.show_resources) : true;
+  cfg.show_network = rawCfg && rawCfg.show_network !== undefined ? Boolean(rawCfg.show_network) : true;
+  cfg.show_storage = rawCfg && rawCfg.show_storage !== undefined
+    ? Boolean(rawCfg.show_storage)
+    : (rawCfg && rawCfg.show_bays !== undefined ? Boolean(rawCfg.show_bays) : true);
+  cfg.show_stats = rawCfg && rawCfg.show_stats !== undefined ? Boolean(rawCfg.show_stats) : true;
+  cfg.show_apps = rawCfg && rawCfg.show_apps !== undefined ? Boolean(rawCfg.show_apps) : true;
+  cfg.show_storage_tab = rawCfg && rawCfg.show_storage_tab !== undefined ? Boolean(rawCfg.show_storage_tab) : true;
+  cfg.show_system = rawCfg && rawCfg.show_system !== undefined ? Boolean(rawCfg.show_system) : true;
+  const maxApps = Number(cfg.max_apps);
+  cfg.max_apps = Number.isFinite(maxApps) && maxApps >= 1 ? Math.round(maxApps) : 12;
+  return cfg;
+}
 
 const I18N = {
   id: {
@@ -114,6 +228,7 @@ const I18N = {
     appStopped: "Berhenti",
     openWebUi: "Buka Web UI",
     updateImage: "Update Image",
+    historyBtn: "Riwayat",
     storagePools: "Storage Pool & Volume",
     volumeUnit: "Volume",
     noVolumes: "Belum ada volume terpasang.",
@@ -169,10 +284,38 @@ const I18N = {
     toastStopping: "Menghentikan",
     toastRestarting: "Me-restart",
     toastUpdating: "Memperbarui image",
+    moreInfoHint: "Klik untuk grafik & riwayat",
+    copyHint: "Klik untuk salin",
+    copiedToast: "disalin ke clipboard",
+    cmFull: "Lengkap (Semua Bagian)",
+    cmHeader: "Modular: Header NAS",
+    cmResources: "Modular: Sumber Daya NAS",
+    cmNetwork: "Modular: Traffic Jaringan Live",
+    cmBays: "Modular: Slot Drive NAS",
+    cmStats: "Modular: Ringkasan Stat",
+    cmApps: "Modular: Aplikasi Docker",
+    cmStorage: "Modular: Storage & S.M.A.R.T.",
+    cmSystem: "Modular: Sistem & Kontrol",
+    hcModel: "Model NAS",
+    hcVersion: "Versi OS",
+    hcUptime: "Uptime",
+    hcIp: "IP / Host",
+    hcCpu: "CPU (%)",
+    hcCpuTemp: "Suhu CPU",
+    hcCpuPower: "Daya CPU",
+    hcMemory: "RAM (%)",
+    hcStorage: "Storage (%)",
+    hcTraffic: "Traffic Live",
+    hcApps: "Aplikasi Aktif",
+    hcDiskTemp: "Suhu Disk Maks",
+    hcArch: "Arsitektur",
+    hcKernel: "Kernel Linux",
     edTitle: "Judul Card (Opsional)",
     edTitlePh: "Otomatis dari perangkat ZimaOS",
     edDev: "Perangkat NAS ZimaOS",
     edDevAuto: "Otomatis (ZimaOS Pertama)",
+    edCardMode: "Mode Card (Lengkap / Modular per Bagian)",
+    edModHint: "Mode modular aktif: tambahkan beberapa card dengan mode berbeda lalu seret bebas (drag & drop) pada Dashboard Home Assistant.",
     edLayout: "Mode Tampilan",
     edTab: "Tab Awal",
     edColorTheme: "Tema Warna",
@@ -181,7 +324,14 @@ const I18N = {
     edNetSpeed: "Animasi Trafik",
     edLang: "Bahasa",
     edMaxApps: "Maksimal Aplikasi",
-    edOptionsHdr: "Opsi Tampilan & Animasi M3",
+    edHdrChipsTitle: "Chip Info Header",
+    edHdrChipsSub: "Klik untuk pilih & seret (drag & drop) untuk mengatur urutan chip pada header",
+    edSecOrderTitle: "Susunan & Tampilkan Bagian Ringkasan",
+    edSecOrderSub: "Seret baris (drag & drop) atau klik ↑ / ↓ untuk pindah posisi, lalu toggle tampil/sembunyi",
+    edOptionsHdr: "Opsi Global, Header & Animasi M3",
+    moveUp: "Geser naik",
+    moveDown: "Geser turun",
+    dragToSort: "Seret untuk urutkan",
     optAuto: "Otomatis",
     optAutoHa: "Otomatis (HA)",
     optDark: "Gelap",
@@ -189,10 +339,16 @@ const I18N = {
     optHide: "Sembunyikan",
     optConstant: "Konstan",
     optStatic: "Statis",
+    tShowHeader: "Tampilkan Banner Header NAS",
+    tShowHeaderStatus: "Badge Online/Offline Header",
+    tShowHeaderIcon: "Emblem Ikon ZimaOS Header",
+    tStorageTab: "Tab Storage Detail",
+    tSystemTab: "Tab Sistem & Kontrol",
     tAnimations: "Animasi Spring M3",
     tResources: "Gauge CPU, RAM & Storage",
     tNetwork: "Traffic Jaringan Live",
     tStorage: "Visual Drive Bay & Storage",
+    tStats: "Ringkasan Stat & Pool",
     tApps: "Daftar & Kontrol Aplikasi",
     tCompact: "Mode Ringkas (Compact)",
   },
@@ -247,6 +403,7 @@ const I18N = {
     appStopped: "Stopped",
     openWebUi: "Open Web UI",
     updateImage: "Update Image",
+    historyBtn: "History",
     storagePools: "Storage Pools & Volumes",
     volumeUnit: "Volumes",
     noVolumes: "No volumes mounted.",
@@ -302,10 +459,38 @@ const I18N = {
     toastStopping: "Stopping",
     toastRestarting: "Restarting",
     toastUpdating: "Updating image",
+    moreInfoHint: "Click for chart & history",
+    copyHint: "Click to copy",
+    copiedToast: "copied to clipboard",
+    cmFull: "Full (All Sections)",
+    cmHeader: "Modular: NAS Header",
+    cmResources: "Modular: NAS Resources",
+    cmNetwork: "Modular: Live Network Traffic",
+    cmBays: "Modular: NAS Drive Bays",
+    cmStats: "Modular: Stat Summary",
+    cmApps: "Modular: Docker Apps",
+    cmStorage: "Modular: Storage & S.M.A.R.T.",
+    cmSystem: "Modular: System & Controls",
+    hcModel: "NAS Model",
+    hcVersion: "OS Version",
+    hcUptime: "Uptime",
+    hcIp: "IP / Host",
+    hcCpu: "CPU (%)",
+    hcCpuTemp: "CPU Temp",
+    hcCpuPower: "CPU Power",
+    hcMemory: "RAM (%)",
+    hcStorage: "Storage (%)",
+    hcTraffic: "Live Traffic",
+    hcApps: "Active Apps",
+    hcDiskTemp: "Max Disk Temp",
+    hcArch: "Architecture",
+    hcKernel: "Linux Kernel",
     edTitle: "Card Title (Optional)",
     edTitlePh: "Auto from ZimaOS device",
     edDev: "ZimaOS NAS Device",
     edDevAuto: "Auto (First ZimaOS)",
+    edCardMode: "Card Mode (Full / Modular Section)",
+    edModHint: "Modular mode active: add multiple cards with different modes and freely drag & drop them on your Home Assistant Dashboard.",
     edLayout: "Layout Mode",
     edTab: "Default Tab",
     edColorTheme: "Color Theme",
@@ -314,7 +499,14 @@ const I18N = {
     edNetSpeed: "Traffic Motion",
     edLang: "Language",
     edMaxApps: "Max Apps Shown",
-    edOptionsHdr: "Display & M3 Animation Options",
+    edHdrChipsTitle: "Header Info Chips",
+    edHdrChipsSub: "Click to toggle & drag & drop to reorder header chips",
+    edSecOrderTitle: "Overview Section Order & Visibility",
+    edSecOrderSub: "Drag rows (drag & drop) or click ↑ / ↓ to reorder, then toggle visibility",
+    edOptionsHdr: "Global, Header & M3 Animation Options",
+    moveUp: "Move up",
+    moveDown: "Move down",
+    dragToSort: "Drag to reorder",
     optAuto: "Auto",
     optAutoHa: "Auto (HA)",
     optDark: "Dark",
@@ -322,10 +514,16 @@ const I18N = {
     optHide: "Hide",
     optConstant: "Constant",
     optStatic: "Static",
+    tShowHeader: "Show NAS Header Banner",
+    tShowHeaderStatus: "Header Online/Offline Badge",
+    tShowHeaderIcon: "Header ZimaOS Emblem Icon",
+    tStorageTab: "Detailed Storage Tab",
+    tSystemTab: "System & Controls Tab",
     tAnimations: "M3 Spring Animations",
     tResources: "CPU, RAM & Storage Gauges",
     tNetwork: "Live Network Traffic",
     tStorage: "Drive Bays & Storage",
+    tStats: "Stat & Pool Summary",
     tApps: "Apps List & Controls",
     tCompact: "Compact Mode",
   },
@@ -552,6 +750,10 @@ const PREVIEW_STATES = {
     attributes: { entity_role: "usb_auto_mount" },
   },
   appSwitches: {},
+  appUpdates: {},
+  volumeSensors: {},
+  diskSensors: {},
+  raidSensors: {},
   refreshButton: { entity_id: "button.zimaos_debug_refresh_data", state: "unknown", attributes: { entity_role: "refresh" } },
   wakeButton: { entity_id: "button.zimaos_system_wake_wol", state: "unknown", attributes: { entity_role: "wake" } },
   rebootButton: { entity_id: "button.zimaos_system_reboot", state: "unknown", attributes: { entity_role: "reboot" } },
@@ -572,6 +774,20 @@ function _safeUrl(url) {
   const s = String(url || "").trim();
   if (/^https?:\/\/[^\s"'<>]+$/i.test(s)) return s;
   return "";
+}
+
+function _extractHostFromUrl(rawUrl) {
+  const s = _safeUrl(rawUrl);
+  if (!s) return "";
+  const m = s.match(/^https?:\/\/(?:[^@\/\?#]+@)?([^\/\?#]+)/i);
+  return m ? m[1] : "";
+}
+
+function _moreInfoAttrs(entityObj, title = "") {
+  const eid = entityObj && entityObj.entity_id ? String(entityObj.entity_id) : "";
+  return eid
+    ? `data-action="more-info" data-entity="${_esc(eid)}"${title ? ` title="${_esc(title)}"` : ""}`
+    : "";
 }
 
 function _num(val, fallback = null) {
@@ -684,6 +900,12 @@ function _uiIconSvg(name, cls = "") {
     host: '<path d="M4 3h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm0 11h16a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2zm2-8v3h3V6H6zm0 10v2h3v-2H6z" fill="currentColor"/>',
     globe: '<path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm6.93 6h-2.95a15.65 15.65 0 0 0-1.38-3.56A8.03 8.03 0 0 1 18.93 8zM12 4.04c.83 1.2 1.48 2.53 1.91 3.96h-3.82c.43-1.43 1.08-2.76 1.91-3.96zM4.26 14C4.1 13.36 4 12.69 4 12s.1-1.36.26-2h3.38c-.08.66-.14 1.32-.14 2s.06 1.34.14 2H4.26zm.81 2h2.95a15.65 15.65 0 0 0 1.38 3.56A8.03 8.03 0 0 1 5.07 16zm2.95-8H5.07a8.03 8.03 0 0 1 4.33-3.56A15.65 15.65 0 0 0 8.02 8zM12 19.96c-.83-1.2-1.48-2.53-1.91-3.96h3.82c-.43 1.43-1.08 2.76-1.91 3.96zM14.34 14H9.66c-.09-.66-.16-1.32-.16-2s.07-1.35.16-2h4.68c.09.65.16 1.32.16 2s-.07 1.34-.16 2zm.25 5.56c.6-1.11 1.06-2.31 1.38-3.56h2.95a8.03 8.03 0 0 1-4.33 3.56zM16.36 14c.08-.66.14-1.32.14-2s-.06-1.34-.14-2h3.38c.16.64.26 1.31.26 2s-.1 1.36-.26 2h-3.38z" fill="currentColor"/>',
     bolt: '<path d="M11 21h-1l1-7H7.5c-.58 0-.57-.32-.38-.66l4.92-9.34h1l-1 7h3.51c.49 0 .56.33.47.51L11 21z" fill="currentColor"/>',
+    cpu: '<path d="M9 3v2H7a2 2 0 0 0-2 2v2H3v2h2v2H3v2h2v2a2 2 0 0 0 2 2h2v2h2v-2h2v2h2v-2h2a2 2 0 0 0 2-2v-2h2v-2h-2v-2h2V9h-2V7a2 2 0 0 0-2-2h-2V3h-2v2h-2V3H9zm-2 4h10v10H7V7zm2 2v6h6V9H9z" fill="currentColor"/>',
+    memory: '<path d="M4 6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2H4zm2 3h2v6H6V9zm5 0h2v6h-2V9zm5 0h2v6h-2V9z" fill="currentColor"/>',
+    apps: '<path d="M4 8h4V4H4v4zm6 12h4v-4h-4v4zm-6 0h4v-4H4v4zm0-6h4v-4H4v4zm6 0h4v-4h-4v4zm6-10v4h4V4h-4zm-6 4h4V4h-4v4zm6 6h4v-4h-4v4zm0 6h4v-4h-4v4z" fill="currentColor"/>',
+    copy: '<path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12V1zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2zm0 16H8V7h11v14z" fill="currentColor"/>',
+    label: '<path d="M17.63 5.84C17.27 5.33 16.67 5 16 5L5 5.01C3.9 5.01 3 5.9 3 7v10c0 1.1.9 1.99 2 1.99L16 19c.67 0 1.27-.33 1.63-.84L22 12l-4.37-6.16z" fill="currentColor"/>',
+    drag: '<path d="M11 18c0 1.1-.9 2-2 2s-2-.9-2-2 .9-2 2-2 2 .9 2 2zm-2-8c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0-6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm6 4c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z" fill="currentColor"/>',
   };
   return `<svg class="ui-ico ${cls}" viewBox="0 0 24 24" aria-hidden="true">${icons[name] || ""}</svg>`;
 }
@@ -1028,6 +1250,7 @@ function _m3SwitchHtml(isOn, attrsStr) {
 const CARD_CSS = `
   :host {
     display: block;
+    overflow-anchor: none;
 
     /* @material/web Component Design Tokens */
     --md-ripple-hover-opacity: 0.08;
@@ -1250,6 +1473,7 @@ const CARD_CSS = `
   ha-card {
     position: relative;
     overflow: hidden;
+    overflow-anchor: none;
     background: var(--md-sys-color-surface);
     color: var(--md-sys-color-on-surface);
     border-radius: var(--ha-card-border-radius, var(--md-sys-shape-corner-extra-large));
@@ -1262,8 +1486,20 @@ const CARD_CSS = `
   }
   .compact { padding: 14px; }
   .hidden { display: none !important; }
+  #tab-overview { display: flex; flex-direction: column; overflow-anchor: none; }
   .section { margin-top: 16px; position: relative; }
   .compact .section { margin-top: 12px; }
+  .no-top-gap, ha-card.is-modular .section { margin-top: 0 !important; }
+  .clickable-card {
+    cursor: pointer; position: relative; overflow: hidden;
+    transition:
+      transform 280ms var(--md-sys-motion-spring-fast-spatial),
+      border-color 180ms ease,
+      background-color 180ms ease;
+  }
+  .clickable-card:hover { border-color: var(--md-sys-color-primary) !important; transform: translateY(-2px); }
+  .clickable-card:active { transform: scale(0.985); }
+  .section-title-right { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; }
   .no-anim * { animation: none !important; transition: none !important; }
   @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 
@@ -1304,6 +1540,17 @@ const CARD_CSS = `
     background: var(--md-sys-color-surface-container-high);
     color: var(--md-sys-color-on-surface-variant);
   }
+  .section-meta.clickable {
+    cursor: pointer;
+    position: relative;
+    overflow: hidden;
+    transition: background-color 150ms ease, color 150ms ease, transform 250ms var(--md-sys-motion-spring-fast-spatial);
+  }
+  .section-meta.clickable:hover {
+    background: var(--md-sys-color-primary-container);
+    color: var(--md-sys-color-on-primary-container);
+  }
+  .section-meta.clickable:active { transform: scale(0.95); }
 
   .inline-toast {
     margin-top: 10px;
@@ -1346,6 +1593,9 @@ const CARD_CSS = `
     background: var(--md-sys-color-surface-container-lowest);
     color: var(--md-sys-color-on-success-container);
   }
+  .pill.clickable { cursor: pointer; position: relative; overflow: hidden; border: none; font-family: inherit; transition: transform 250ms var(--md-sys-motion-spring-fast-spatial), filter 150ms ease; }
+  .pill.clickable:hover { filter: brightness(1.06); }
+  .pill.clickable:active { transform: scale(0.95); }
   .pill.offline { color: var(--md-sys-color-on-error-container); }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--md-sys-color-success); }
   .pill.offline .dot { background: var(--md-sys-color-error); }
@@ -1362,8 +1612,15 @@ const CARD_CSS = `
     padding: 4px 10px; border-radius: var(--md-sys-shape-corner-small); font-size: 11px; font-weight: 700;
     background: var(--md-sys-color-surface-container-lowest);
     color: var(--md-sys-color-on-surface-variant);
+    border: none;
+    font-family: inherit;
+    white-space: nowrap;
   }
+  .hdr-chip .ui-ico { width: 12px; height: 12px; flex-shrink: 0; opacity: 0.85; }
   .hdr-chip.pill-shape { border-radius: var(--md-sys-shape-corner-full); }
+  .hdr-chip.clickable { cursor: pointer; position: relative; overflow: hidden; transition: transform 250ms var(--md-sys-motion-spring-fast-spatial), background-color 180ms ease, color 180ms ease; }
+  .hdr-chip.clickable:hover { background: var(--md-sys-color-primary-container); color: var(--md-sys-color-on-primary-container); }
+  .hdr-chip.clickable:active { transform: scale(0.95); }
 
   .nas-badge { width: 62px; height: 62px; flex-shrink: 0; overflow: visible; }
   .nas-cookie-bg { transform-origin: 31px 31px; animation: zmM3CookieSpin 30s linear infinite; }
@@ -1474,6 +1731,12 @@ const CARD_CSS = `
     color: var(--md-sys-color-on-surface);
     font-size: 11px; font-weight: 700;
   }
+  .hw-chip.clickable {
+    cursor: pointer; position: relative; overflow: hidden;
+    transition: transform 250ms var(--md-sys-motion-spring-fast-spatial), background-color 180ms ease, color 180ms ease;
+  }
+  .hw-chip.clickable:hover { background: var(--md-sys-color-primary-container); color: var(--md-sys-color-on-primary-container); }
+  .hw-chip.clickable:active { transform: scale(0.95); }
 
   /* ------------------------------------------------------------------
    * M3 Progress Bars (Wavy + Flat Gapped with Stop Indicator Dot)
@@ -1683,6 +1946,18 @@ const CARD_CSS = `
     padding: 3px 11px; border-radius: var(--md-sys-shape-corner-full); font-size: 10.5px; font-weight: 800;
     background: var(--md-sys-color-success-container); color: var(--md-sys-color-on-success-container);
   }
+  .faceplate-badge.clickable {
+    cursor: pointer; position: relative; overflow: hidden;
+    transition: filter 150ms ease, transform 250ms var(--md-sys-motion-spring-fast-spatial);
+  }
+  .faceplate-badge.clickable:hover { filter: brightness(1.06); }
+  .faceplate-badge.clickable:active { transform: scale(0.95); }
+  .badge.clickable {
+    cursor: pointer; position: relative; overflow: hidden;
+    transition: filter 150ms ease, transform 250ms var(--md-sys-motion-spring-fast-spatial);
+  }
+  .badge.clickable:hover { filter: brightness(1.06); }
+  .badge.clickable:active { transform: scale(0.95); }
   .faceplate-badge.bad { background: var(--md-sys-color-error-container); color: var(--md-sys-color-on-error-container); }
   .faceplate { display: grid; grid-template-columns: repeat(var(--bay-count, 3), minmax(0, 1fr)); gap: 8px; }
   .bay-tile {
@@ -1786,6 +2061,15 @@ const CARD_CSS = `
     margin: 5px 0;
     background: var(--md-sys-color-surface-container-high);
   }
+  .m3-seg-item.clickable-row {
+    cursor: pointer; position: relative; overflow: hidden;
+    transition:
+      border-radius 350ms var(--md-sys-motion-spring-fast-spatial),
+      background-color 180ms ease,
+      transform 220ms var(--md-sys-motion-spring-fast-spatial);
+  }
+  .m3-seg-item.clickable-row:hover { background: var(--md-sys-color-surface-container-high); }
+  .m3-seg-item.clickable-row:active { transform: scale(0.99); }
 
   .toolbar { display: flex; flex-direction: column; gap: 9px; margin-bottom: 12px; }
   .search-wrap {
@@ -1984,7 +2268,8 @@ class ZimaOSCard extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
-    this._config = { ...DEFAULT_CONFIG };
+    this._config = _normalizeConfig({});
+    this._configInitialized = false;
     this._hass = null;
     this._shellBuilt = false;
     this._activeTab = "overview";
@@ -2017,7 +2302,12 @@ class ZimaOSCard extends HTMLElement {
 
   static getStubConfig(hass) {
     const devId = ZimaOSCard._findFirstDeviceId(hass);
-    return { ...DEFAULT_CONFIG, device_id: devId || "" };
+    return {
+      ...DEFAULT_CONFIG,
+      header_items: [...DEFAULT_HEADER_ITEMS],
+      section_order: [...DEFAULT_SECTION_ORDER],
+      device_id: devId || "",
+    };
   }
 
   static _findFirstDeviceId(hass) {
@@ -2032,19 +2322,35 @@ class ZimaOSCard extends HTMLElement {
   }
 
   setConfig(config) {
-    this._config = { ...DEFAULT_CONFIG, ...(config || {}) };
-    if (this._config.default_tab) {
+    const prevCfg = this._config || {};
+    const isFirst = !this._configInitialized;
+    this._configInitialized = true;
+    this._config = _normalizeConfig(config);
+    if (this._config.default_tab && (isFirst || prevCfg.default_tab !== this._config.default_tab)) {
       this._activeTab = this._config.default_tab;
     }
-    this._fp = {};
+    if (isFirst || prevCfg.device_id !== this._config.device_id) {
+      this._fp = {};
+    }
     this._render();
   }
 
   getCardSize() {
+    const mode = this._config.card_mode || "full";
+    if (mode === "header" || mode === "stats") return 2;
+    if (mode === "bays") return 3;
+    if (mode === "resources" || mode === "network") return 4;
+    if (mode !== "full") return 5;
     return this._config.layout === "stacked" ? 9 : 6;
   }
 
   getGridOptions() {
+    const mode = this._config.card_mode || "full";
+    if (mode === "header") return { columns: 12, min_columns: 6, rows: 2, min_rows: 2 };
+    if (mode === "stats") return { columns: 6, min_columns: 4, rows: 2, min_rows: 1 };
+    if (mode === "bays") return { columns: 6, min_columns: 4, rows: 3, min_rows: 2 };
+    if (mode === "resources" || mode === "network") return { columns: 6, min_columns: 4, rows: 4, min_rows: 3 };
+    if (mode !== "full") return { columns: 12, min_columns: 6, rows: 5, min_rows: 3 };
     return { columns: 12, min_columns: 6, rows: 6, min_rows: 4 };
   }
 
@@ -2197,7 +2503,7 @@ class ZimaOSCard extends HTMLElement {
     });
     root.addEventListener("pointerdown", (ev) => {
       const target = ev.target && ev.target.closest ? ev.target.closest("[data-action]") : null;
-      if (target && !target.classList.contains("tg-btn")) {
+      if (target && !target.classList.contains("tg-btn") && target.dataset.action !== "noop") {
         this._startHoldRipple(target, ev);
       }
     });
@@ -2262,6 +2568,10 @@ class ZimaOSCard extends HTMLElement {
       smbShares: null,
       usbAutoMount: null,
       appSwitches: {},
+      appUpdates: {},
+      volumeSensors: {},
+      diskSensors: {},
+      raidSensors: {},
       refreshButton: null,
       wakeButton: null,
       rebootButton: null,
@@ -2294,6 +2604,9 @@ class ZimaOSCard extends HTMLElement {
         else if (role === "vms_running" || id.endsWith("_vms_running")) res.vmsRunning = st;
         else if (role === "usb_drives" || id.endsWith("_usb_drives")) res.usbDrives = st;
         else if (role === "smb_shares" || id.endsWith("_smb_shares")) res.smbShares = st;
+        else if (role === "volume_usage" && a.volume_id) res.volumeSensors[a.volume_id] = st;
+        else if (role === "disk_status" && a.disk_id) res.diskSensors[a.disk_id] = st;
+        else if (role === "raid_status" && a.raid_id) res.raidSensors[a.raid_id] = st;
       } else if (dom === "binary_sensor") {
         if (role === "system_online" || id.endsWith("_online")) res.systemOnline = st;
         else if (role === "storage_problem" || id.endsWith("_storage_problem")) res.storageProblem = st;
@@ -2302,6 +2615,7 @@ class ZimaOSCard extends HTMLElement {
         else if (role === "ups_online" || id.endsWith("_ups_power")) res.upsOnline = st;
       } else if (dom === "update") {
         if (role === "os_update_entity" || id.endsWith("_firmware_update")) res.osUpdateEntity = st;
+        else if (role === "app_update_entity" && a.app_id) res.appUpdates[a.app_id] = st;
       } else if (dom === "switch") {
         if (role === "usb_auto_mount" || id.endsWith("_usb_auto_mount")) res.usbAutoMount = st;
         else if (role === "app_switch" && a.app_id) res.appSwitches[a.app_id] = st;
@@ -2415,14 +2729,37 @@ class ZimaOSCard extends HTMLElement {
     this._renderAppsSection(data);
     this._renderStorageTab(data);
     this._renderSystemTab(data);
-    this._applyLayoutVisibility();
+    this._applyLayoutVisibility(false);
   }
 
-  _applyLayoutVisibility() {
+  _applyLayoutVisibility(animateEnter = false) {
     const root = this.shadowRoot;
+    const cardRoot = root.getElementById("card-root");
+    const cardMode = CARD_MODES[this._config.card_mode] ? this._config.card_mode : "full";
+    const isModular = cardMode !== "full";
     const isStacked = this._config.layout === "stacked";
+
+    if (cardRoot && cardRoot.classList) {
+      cardRoot.classList.toggle("is-modular", isModular);
+    }
+
+    const headerEl = root.getElementById("sec-header");
+    const showHeader = isModular ? (cardMode === "header") : (this._config.show_header !== false);
+    if (headerEl) headerEl.classList.toggle("hidden", !showHeader);
+
+    const visibleTabs = ["overview"];
+    if (this._config.show_apps !== false) visibleTabs.push("apps");
+    if (this._config.show_storage_tab !== false) visibleTabs.push("storage");
+    if (this._config.show_system !== false) visibleTabs.push("system");
+    if (!isModular && !isStacked && !visibleTabs.includes(this._activeTab)) {
+      this._activeTab = visibleTabs[0];
+      this._renderTabBar();
+    }
+
     const tabBar = root.getElementById("tab-bar");
-    tabBar.classList.toggle("hidden", isStacked);
+    const hideTabBar = isModular || isStacked || visibleTabs.length <= 1;
+    tabBar.classList.toggle("hidden", hideTabBar);
+    tabBar.classList.toggle("no-top-gap", !showHeader);
 
     const panels = {
       overview: root.getElementById("tab-overview"),
@@ -2430,14 +2767,67 @@ class ZimaOSCard extends HTMLElement {
       storage: root.getElementById("tab-storage"),
       system: root.getElementById("tab-system"),
     };
+    const isOverviewModular = isModular && _VALID_SECTIONS.has(cardMode);
     for (const [k, el] of Object.entries(panels)) {
-      const show = isStacked || this._activeTab === k;
+      let show;
+      if (isModular) {
+        show = (k === "overview" && isOverviewModular) || (cardMode === k);
+      } else if (isStacked) {
+        show = visibleTabs.includes(k);
+      } else {
+        show = this._activeTab === k && visibleTabs.includes(k);
+      }
       const wasHidden = el.classList.contains("hidden");
       el.classList.toggle("hidden", !show);
-      if (show && wasHidden && !isStacked) {
+      if (k !== "overview") {
+        el.classList.toggle("no-top-gap", isModular && show);
+      }
+      if (show && (animateEnter || wasHidden) && !isStacked && !isModular) {
         el.classList.remove("tab-enter");
-        void el.offsetWidth;
+        if (el.offsetWidth !== undefined) void el.offsetWidth;
         el.classList.add("tab-enter");
+      }
+    }
+
+    const orderList = Array.isArray(this._config.section_order)
+      ? this._config.section_order
+      : DEFAULT_SECTION_ORDER;
+    if (isOverviewModular) {
+      for (const [k, domId] of Object.entries(_SECTION_DOM_IDS)) {
+        const secEl = root.getElementById(domId);
+        if (!secEl) continue;
+        const active = k === cardMode;
+        secEl.classList.toggle("hidden", !active);
+        secEl.classList.toggle("no-top-gap", active);
+      }
+    } else {
+      let firstVisibleFound = false;
+      const flushTop = !showHeader && (isStacked || hideTabBar);
+      orderList.forEach((k, idx) => {
+        const domId = _SECTION_DOM_IDS[k];
+        const secEl = domId ? root.getElementById(domId) : null;
+        if (!secEl) return;
+        if (secEl.style) {
+          secEl.style.order = String(idx);
+          if (typeof secEl.style.setProperty === "function") {
+            secEl.style.setProperty("order", String(idx));
+          }
+        }
+        const isVis = !secEl.classList.contains("hidden");
+        const dropGap = flushTop && isVis && !firstVisibleFound;
+        if (isVis && !firstVisibleFound) firstVisibleFound = true;
+        secEl.classList.toggle("no-top-gap", dropGap);
+      });
+      if (isStacked && !isModular && !firstVisibleFound) {
+        panels.overview.classList.add("hidden");
+        if (!showHeader) {
+          for (const tk of ["apps", "storage", "system"]) {
+            if (visibleTabs.includes(tk)) {
+              panels[tk].classList.add("no-top-gap");
+              break;
+            }
+          }
+        }
       }
     }
   }
@@ -2452,37 +2842,158 @@ class ZimaOSCard extends HTMLElement {
     const infoAttrs = (data.systemInfo && data.systemInfo.attributes) || {};
     const title = this._config.title || infoAttrs.hostname || (data.systemInfo && data.systemInfo.state) || "ZimaOS NAS";
     const online = data.systemOnline ? data.systemOnline.state === "on" : true;
-    const osVer = (data.osVersion && data.osVersion.state && data.osVersion.state !== "unknown")
-      ? data.osVersion.state
-      : (infoAttrs.os_version || "");
-    const hasUpdate = (data.osUpdate && data.osUpdate.state === "on") || Boolean(infoAttrs.update_available);
-    const updEntId = (data.osUpdateEntity && data.osUpdateEntity.entity_id) || (data.osUpdate && data.osUpdate.entity_id) || "";
-    const uptimeStr = data.uptime ? _fmtDuration(data.uptime.state, lang) : null;
-    const verChip = osVer && osVer !== "Unknown"
-      ? (String(osVer).startsWith("v") || String(osVer).startsWith("V") ? osVer : `v${osVer}`)
-      : "";
+    const showStatus = this._config.show_header_status !== false;
+    const showIcon = this._config.show_header_icon !== false;
+    const headerItems = Array.isArray(this._config.header_items)
+      ? this._config.header_items
+      : DEFAULT_HEADER_ITEMS;
 
-    const fp = `${lang}|${title}|${online}|${osVer}|${hasUpdate}|${updEntId}|${uptimeStr}|${infoAttrs.model || ""}`;
+    const cleanVal = (v) => {
+      const s = v !== undefined && v !== null ? String(v).trim() : "";
+      return s && !["unknown", "unavailable", "none", "null"].includes(s.toLowerCase()) ? s : "";
+    };
+
+    const osVer = cleanVal((data.osVersion && data.osVersion.state) || infoAttrs.os_version);
+    const verChip = osVer ? (String(osVer).startsWith("v") || String(osVer).startsWith("V") ? osVer : `v${osVer}`) : "";
+    const hasUpdate = (data.osUpdate && data.osUpdate.state === "on") || Boolean(infoAttrs.update_available);
+    const updEnt = data.osUpdateEntity || data.osUpdate || null;
+    const updEntId = updEnt ? updEnt.entity_id : "";
+    const uptimeStr = data.uptime ? _fmtDuration(data.uptime.state, lang) : null;
+    const modelStr = cleanVal(infoAttrs.model);
+    const hostIp = _extractHostFromUrl(infoAttrs.base_url);
+    const archStr = cleanVal(infoAttrs.arch);
+    const kernelStr = cleanVal(infoAttrs.kernel_version);
+
+    const cpuAttrs = (data.cpuUsage && data.cpuUsage.attributes) || {};
+    const cpuPct = data.cpuUsage ? _num(data.cpuUsage.state) : null;
+    const cpuTemp = data.cpuTemp ? _num(data.cpuTemp.state) : _num(cpuAttrs.temperature);
+    const cpuPower = data.cpuPower ? _num(data.cpuPower.state) : _num(cpuAttrs.power_watts);
+    const memPct = data.memoryUsage ? _num(data.memoryUsage.state) : null;
+    const stPct = data.storageUsage ? _num(data.storageUsage.state) : null;
+    const diskMaxTemp = data.diskMaxTemp ? _num(data.diskMaxTemp.state) : null;
+    const downVal = data.netDownload ? _num(data.netDownload.state, 0) : null;
+    const upVal = data.netUpload ? _num(data.netUpload.state, 0) : null;
+    const appsAttrs = (data.appsRunning && data.appsRunning.attributes) || {};
+    const appsRunVal = data.appsRunning ? _num(data.appsRunning.state, null) : null;
+    const totalApps = _num(appsAttrs.total, (appsAttrs.apps || []).length || null);
+
+    const moreHint = _t(lang, "moreInfoHint");
+    const copyHint = _t(lang, "copyHint");
+    const onlineMore = _moreInfoAttrs(data.systemOnline, moreHint);
+    const sysMore = _moreInfoAttrs(data.systemInfo, moreHint);
+    const verMore = _moreInfoAttrs(data.osUpdateEntity || data.osVersion || data.systemInfo, moreHint);
+    const uptimeMore = _moreInfoAttrs(data.uptime, moreHint);
+    const cpuMore = _moreInfoAttrs(data.cpuUsage, moreHint);
+    const cpuTempMore = _moreInfoAttrs(data.cpuTemp || data.cpuUsage, moreHint);
+    const cpuPowerMore = _moreInfoAttrs(data.cpuPower || data.cpuUsage, moreHint);
+    const memMore = _moreInfoAttrs(data.memoryUsage, moreHint);
+    const stMore = _moreInfoAttrs(data.storageUsage, moreHint);
+    const trafficMore = _moreInfoAttrs(data.netDownload || data.netUpload, moreHint);
+    const appsMore = _moreInfoAttrs(data.appsRunning, moreHint);
+    const diskTempMore = _moreInfoAttrs(data.diskMaxTemp, moreHint);
+    const isModularHeader = Boolean(this._config.card_mode && this._config.card_mode !== "full");
+    const showAppsTab = this._config.show_apps !== false;
+
+    const renderedChips = [];
+    const chipTokens = [];
+    for (const key of headerItems) {
+      if (key === "model" && modelStr) {
+        chipTokens.push(`mod:${modelStr}`);
+        renderedChips.push(`<span class="hdr-chip${sysMore ? " clickable" : ""}" ${sysMore}>${_esc(modelStr)}</span>`);
+      } else if (key === "version" && verChip) {
+        chipTokens.push(`ver:${verChip}`);
+        renderedChips.push(`<span class="hdr-chip pill-shape${verMore ? " clickable" : ""}" ${verMore}>${_esc(verChip)}</span>`);
+      } else if (key === "uptime" && uptimeStr) {
+        chipTokens.push(`up:${uptimeStr}`);
+        renderedChips.push(
+          `<span class="hdr-chip pill-shape${uptimeMore ? " clickable" : ""}" ${uptimeMore}>${_uiIconSvg("clock")}<span>${_esc(uptimeStr)}</span></span>`
+        );
+      } else if (key === "ip" && hostIp) {
+        chipTokens.push(`ip:${hostIp}`);
+        renderedChips.push(
+          `<button type="button" class="hdr-chip pill-shape clickable" data-action="copy-text" data-value="${_esc(hostIp)}" data-label="IP NAS" title="${_esc(copyHint)}">${_uiIconSvg("globe")}<span>${_esc(hostIp)}</span></button>`
+        );
+      } else if (key === "cpu" && cpuPct !== null) {
+        const pct = Math.round(cpuPct);
+        chipTokens.push(`cpu:${pct}`);
+        renderedChips.push(
+          `<span class="hdr-chip pill-shape${cpuMore ? " clickable" : ""}" ${cpuMore}>${_uiIconSvg("cpu")}<span>CPU ${_esc(pct)}%</span></span>`
+        );
+      } else if (key === "cpu_temp" && cpuTemp !== null) {
+        chipTokens.push(`ct:${cpuTemp}`);
+        renderedChips.push(
+          `<span class="hdr-chip pill-shape${cpuTempMore ? " clickable" : ""}" ${cpuTempMore}>${_uiIconSvg("temp")}<span>${_esc(cpuTemp)}°C</span></span>`
+        );
+      } else if (key === "cpu_power" && cpuPower !== null) {
+        chipTokens.push(`cp:${cpuPower}`);
+        renderedChips.push(
+          `<span class="hdr-chip pill-shape${cpuPowerMore ? " clickable" : ""}" ${cpuPowerMore}>${_uiIconSvg("bolt")}<span>${_esc(cpuPower)}W</span></span>`
+        );
+      } else if (key === "memory" && memPct !== null) {
+        const pct = Math.round(memPct);
+        chipTokens.push(`mem:${pct}`);
+        renderedChips.push(
+          `<span class="hdr-chip pill-shape${memMore ? " clickable" : ""}" ${memMore}>${_uiIconSvg("memory")}<span>RAM ${_esc(pct)}%</span></span>`
+        );
+      } else if (key === "storage" && stPct !== null) {
+        const pct = Math.round(stPct);
+        chipTokens.push(`st:${pct}`);
+        renderedChips.push(
+          `<span class="hdr-chip pill-shape${stMore ? " clickable" : ""}" ${stMore}>${_uiIconSvg("disk")}<span>${_esc(_t(lang, "storage"))} ${_esc(pct)}%</span></span>`
+        );
+      } else if (key === "traffic" && (downVal !== null || upVal !== null)) {
+        const dTxt = (downVal ?? 0).toFixed(1);
+        const uTxt = (upVal ?? 0).toFixed(1);
+        chipTokens.push(`tr:${dTxt}/${uTxt}`);
+        renderedChips.push(
+          `<span class="hdr-chip pill-shape${trafficMore ? " clickable" : ""}" ${trafficMore}>${_uiIconSvg("down")}<span>${_esc(dTxt)}</span>${_uiIconSvg("up")}<span>${_esc(uTxt)} Mbit/s</span></span>`
+        );
+      } else if (key === "apps" && appsRunVal !== null) {
+        const runCnt = Math.round(appsRunVal);
+        const txt = totalApps ? `${runCnt}/${Math.round(totalApps)}` : `${runCnt}`;
+        chipTokens.push(`app:${txt}`);
+        renderedChips.push(
+          (isModularHeader || !showAppsTab) && appsMore
+            ? `<button type="button" class="hdr-chip pill-shape clickable" ${appsMore}>${_uiIconSvg("apps")}<span>${_esc(txt)} App</span></button>`
+            : `<button type="button" class="hdr-chip pill-shape clickable" data-action="jump-apps" data-filter="all">${_uiIconSvg("apps")}<span>${_esc(txt)} App</span></button>`
+        );
+      } else if (key === "disk_temp" && diskMaxTemp !== null) {
+        chipTokens.push(`dt:${diskMaxTemp}`);
+        renderedChips.push(
+          `<span class="hdr-chip pill-shape${diskTempMore ? " clickable" : ""}" ${diskTempMore}>${_uiIconSvg("disk")}<span>Disk ${_esc(diskMaxTemp)}°C</span></span>`
+        );
+      } else if (key === "arch" && archStr) {
+        const aUp = archStr.toUpperCase();
+        chipTokens.push(`arch:${aUp}`);
+        renderedChips.push(`<span class="hdr-chip pill-shape${sysMore ? " clickable" : ""}" ${sysMore}>${_esc(aUp)}</span>`);
+      } else if (key === "kernel" && kernelStr) {
+        chipTokens.push(`kern:${kernelStr}`);
+        renderedChips.push(
+          `<button type="button" class="hdr-chip pill-shape clickable" data-action="copy-text" data-value="${_esc(kernelStr)}" data-label="Kernel" title="${_esc(copyHint)}">${_uiIconSvg("label")}<span>${_esc(kernelStr)}</span></button>`
+        );
+      }
+    }
+
+    const chipsHtml = renderedChips.join("");
+    const fp = `${lang}|${title}|${online}|${showStatus}|${showIcon}|${this._config.card_mode || "full"}|${showAppsTab}|${hasUpdate}|${updEntId}|${chipTokens.join(",")}`;
     this._setSectionHtml("sec-header", "header", fp, () => `
       <div class="hero-card">
         <div class="hero-top">
           <div class="hero-meta">
-            <div class="hero-eyebrow">
-              <span class="pill ${online ? "online" : "offline"}">
-                <span class="dot"></span>${_esc(_t(lang, online ? "online" : "offline"))}
-              </span>
-            </div>
+            ${showStatus ? `
+              <div class="hero-eyebrow">
+                <span class="pill ${online ? "online" : "offline"}${onlineMore ? " clickable" : ""}" ${onlineMore}>
+                  <span class="dot"></span>${_esc(_t(lang, online ? "online" : "offline"))}
+                </span>
+              </div>
+            ` : ""}
             <div class="hdr-title">${_esc(title)}</div>
-            <div class="hdr-sub">
-              ${infoAttrs.model ? `<span class="hdr-chip">${_esc(infoAttrs.model)}</span>` : ""}
-              ${verChip ? `<span class="hdr-chip pill-shape">${_esc(verChip)}</span>` : ""}
-              ${uptimeStr ? `<span class="hdr-chip pill-shape">${_uiIconSvg("clock")} ${_esc(uptimeStr)}</span>` : ""}
-            </div>
+            ${chipsHtml ? `<div class="hdr-sub">${chipsHtml}</div>` : ""}
           </div>
-          ${_nasSvg(online)}
+          ${showIcon ? _nasSvg(online) : ""}
         </div>
         ${hasUpdate ? `
-          <div class="hero-update-banner ${updEntId ? "is-clickable" : ""}" ${updEntId ? `data-action="more-info" data-entity="${_esc(updEntId)}"` : ""}>
+          <div class="hero-update-banner ${updEntId ? "is-clickable" : ""}" ${updEntId ? `data-action="more-info" data-entity="${_esc(updEntId)}" title="${_esc(moreHint)}"` : ""}>
             ${_uiIconSvg("update")}
             <span>${_esc(_t(lang, "updateAvailable"))}</span>
           </div>
@@ -2493,13 +3004,22 @@ class ZimaOSCard extends HTMLElement {
 
   _renderTabBar() {
     const lang = this._lang || "id";
-    const tabs = [
-      ["overview", _t(lang, "tabOverview")],
-      ["apps", _t(lang, "tabApps")],
-      ["storage", _t(lang, "tabStorage")],
-      ["system", _t(lang, "tabSystem")],
+    const allTabs = [
+      ["overview", _t(lang, "tabOverview"), true],
+      ["apps", _t(lang, "tabApps"), this._config.show_apps !== false],
+      ["storage", _t(lang, "tabStorage"), this._config.show_storage_tab !== false],
+      ["system", _t(lang, "tabSystem"), this._config.show_system !== false],
     ];
-    const fp = `${lang}|${this._activeTab}|${this._config.layout}`;
+    const tabs = allTabs.filter(([, , show]) => show);
+    const tabBar = this.shadowRoot.getElementById("tab-bar");
+    if (tabBar && tabBar.style) {
+      const cols = `repeat(${Math.max(1, tabs.length)}, minmax(0, 1fr))`;
+      tabBar.style.gridTemplateColumns = cols;
+      if (typeof tabBar.style.setProperty === "function") {
+        tabBar.style.setProperty("grid-template-columns", cols);
+      }
+    }
+    const fp = `${lang}|${this._activeTab}|${this._config.layout}|${tabs.map(([id]) => id).join(",")}`;
     this._setSectionHtml("tab-bar", "tabBar", fp, () =>
       tabs.map(([id, lbl]) => `
         <button class="tab-btn ${this._activeTab === id ? "active" : ""}" data-action="tab" data-tab="${id}">
@@ -2513,7 +3033,8 @@ class ZimaOSCard extends HTMLElement {
   _renderResources(data) {
     const lang = this._lang || "id";
     const el = this.shadowRoot.getElementById("sec-resources");
-    if (this._config.show_resources === false) {
+    const showRes = this._config.card_mode === "resources" || this._config.show_resources !== false;
+    if (!showRes) {
       el.classList.add("hidden");
       return;
     }
@@ -2538,19 +3059,25 @@ class ZimaOSCard extends HTMLElement {
     const upsBat = data.upsBattery ? _num(data.upsBattery.state) : null;
     const vmsRun = data.vmsRunning ? _num(data.vmsRunning.state) : null;
 
-    const cpuEnt = data.cpuUsage ? data.cpuUsage.entity_id : "";
-    const memEnt = data.memoryUsage ? data.memoryUsage.entity_id : "";
-    const stEnt = data.storageUsage ? data.storageUsage.entity_id : "";
+    const moreHint = _t(lang, "moreInfoHint");
+    const cpuMore = _moreInfoAttrs(data.cpuUsage, moreHint);
+    const memMore = _moreInfoAttrs(data.memoryUsage, moreHint);
+    const stMore = _moreInfoAttrs(data.storageUsage, moreHint);
+    const upMore = _moreInfoAttrs(data.uptime, moreHint);
+    const hdrItems = Array.isArray(this._config.header_items) ? this._config.header_items : DEFAULT_HEADER_ITEMS;
+    const showUptimeInRes = (this._config.card_mode === "resources" || this._config.show_header === false || !hdrItems.includes("uptime"))
+      && data.uptime
+      && _fmtDuration(data.uptime.state, lang);
 
     const chips = [];
-    if (cpuTemp !== null) chips.push(["temp", `CPU: ${cpuTemp}°C`, (data.cpuTemp && data.cpuTemp.entity_id) || cpuEnt]);
-    if (cpuPower !== null) chips.push(["bolt", `CPU: ${cpuPower}W`, (data.cpuPower && data.cpuPower.entity_id) || cpuEnt]);
-    if (diskMaxTemp !== null) chips.push(["disk", `${_t(lang, "diskMax")}: ${diskMaxTemp}°C`, data.diskMaxTemp ? data.diskMaxTemp.entity_id : ""]);
-    if (gpuPct !== null) chips.push(["gpu", `GPU: ${Math.round(gpuPct)}%`, data.gpuUsage ? data.gpuUsage.entity_id : ""]);
-    if (upsBat !== null) chips.push(["ups", `UPS: ${Math.round(upsBat)}%`, data.upsBattery ? data.upsBattery.entity_id : ""]);
-    if (vmsRun !== null) chips.push(["vm", `${_t(lang, "vmActive")}: ${vmsRun}`, data.vmsRunning ? data.vmsRunning.entity_id : ""]);
+    if (cpuTemp !== null) chips.push(["temp", `CPU: ${cpuTemp}°C`, _moreInfoAttrs(data.cpuTemp || data.cpuUsage, moreHint)]);
+    if (cpuPower !== null) chips.push(["bolt", `CPU: ${cpuPower}W`, _moreInfoAttrs(data.cpuPower || data.cpuUsage, moreHint)]);
+    if (diskMaxTemp !== null) chips.push(["disk", `${_t(lang, "diskMax")}: ${diskMaxTemp}°C`, _moreInfoAttrs(data.diskMaxTemp, moreHint)]);
+    if (gpuPct !== null) chips.push(["gpu", `GPU: ${Math.round(gpuPct)}%`, _moreInfoAttrs(data.gpuUsage, moreHint)]);
+    if (upsBat !== null) chips.push(["ups", `UPS: ${Math.round(upsBat)}%`, _moreInfoAttrs(data.upsBattery, moreHint)]);
+    if (vmsRun !== null) chips.push(["vm", `${_t(lang, "vmActive")}: ${vmsRun}`, _moreInfoAttrs(data.vmsRunning, moreHint)]);
 
-    const fp = `${lang}|${cpuPct}|${memPct}|${stPct}|${memSub}|${stSub}|${cpuSub}|${cpuPower}|${chips.map((c) => c[1]).join(",")}`;
+    const fp = `${lang}|${cpuPct}|${memPct}|${stPct}|${memSub}|${stSub}|${cpuSub}|${cpuPower}|${showUptimeInRes || ""}|${chips.map((c) => c[1]).join(",")}`;
     this._setSectionHtml("sec-resources", "resources", fp, () => {
       const cpuTone = cpuPct !== null && cpuPct > 85 ? "bad" : (cpuPct !== null && cpuPct > 70 ? "warn" : "primary");
       const memTone = memPct !== null && memPct > 85 ? "bad" : (memPct !== null && memPct > 75 ? "warn" : "primary");
@@ -2558,14 +3085,17 @@ class ZimaOSCard extends HTMLElement {
       const memCardCls = memTone === "bad" ? "bad" : (memTone === "warn" ? "warn" : "mem");
       const stCardCls = stTone === "bad" ? "bad" : (stTone === "warn" ? "warn" : "st");
       return `
-        <div class="section-title"><span>${_esc(_t(lang, "resourcesTitle"))}</span></div>
+        <div class="section-title">
+          <span>${_esc(_t(lang, "resourcesTitle"))}</span>
+          ${showUptimeInRes ? `<span class="section-meta${upMore ? " clickable" : ""}" ${upMore}>Uptime ${_esc(showUptimeInRes)}</span>` : ""}
+        </div>
         <div class="bento-compute">
-          <div class="bento-hero-cpu ${cpuEnt ? "is-clickable" : ""}" ${cpuEnt ? `data-action="more-info" data-entity="${_esc(cpuEnt)}"` : ""}>
+          <div class="bento-hero-cpu ${cpuMore ? "clickable-card is-clickable" : ""}" ${cpuMore}>
             ${_wavyCircularGaugeSvg(cpuPct, "CPU", cpuSub, cpuTone)}
             ${cpuSub ? `<span class="cpu-core-pill">${_esc(cpuSub)}</span>` : ""}
           </div>
           <div class="bento-stack">
-            <div class="bento-metric-card ${memCardCls} ${memEnt ? "is-clickable" : ""}" ${memEnt ? `data-action="more-info" data-entity="${_esc(memEnt)}"` : ""}>
+            <div class="bento-metric-card ${memCardCls} ${memMore ? "clickable-card is-clickable" : ""}" ${memMore}>
               <div class="bento-metric-head">
                 <div>
                   <div class="bento-metric-title">${_esc(_t(lang, "memory"))}</div>
@@ -2575,7 +3105,7 @@ class ZimaOSCard extends HTMLElement {
               </div>
               ${_m3ProgressBarHtml(memPct ?? 0, memTone, false)}
             </div>
-            <div class="bento-metric-card ${stCardCls} ${stEnt ? "is-clickable" : ""}" ${stEnt ? `data-action="more-info" data-entity="${_esc(stEnt)}"` : ""}>
+            <div class="bento-metric-card ${stCardCls} ${stMore ? "clickable-card is-clickable" : ""}" ${stMore}>
               <div class="bento-metric-head">
                 <div>
                   <div class="bento-metric-title">${_esc(_t(lang, "storage"))}</div>
@@ -2587,7 +3117,7 @@ class ZimaOSCard extends HTMLElement {
             </div>
           </div>
         </div>
-        ${chips.length ? `<div class="hw-chips">${chips.map(([ico, txt, ent]) => `<span class="hw-chip ${ent ? "is-clickable" : ""}" ${ent ? `data-action="more-info" data-entity="${_esc(ent)}"` : ""}>${_uiIconSvg(ico)} ${_esc(txt)}</span>`).join("")}</div>` : ""}
+        ${chips.length ? `<div class="hw-chips">${chips.map(([ico, txt, moreAttr]) => `<span class="hw-chip ${moreAttr ? "clickable is-clickable" : ""}" ${moreAttr}>${_uiIconSvg(ico)} ${_esc(txt)}</span>`).join("")}</div>` : ""}
       `;
     });
   }
@@ -2665,7 +3195,8 @@ class ZimaOSCard extends HTMLElement {
     const lang = this._lang || "id";
     const wrap = this.shadowRoot.getElementById("sec-network-wrap");
     if (!wrap) return;
-    if (this._config.show_network === false) {
+    const showNet = this._config.card_mode === "network" || this._config.show_network !== false;
+    if (!showNet) {
       wrap.classList.add("hidden");
       return;
     }
@@ -2679,8 +3210,22 @@ class ZimaOSCard extends HTMLElement {
 
     const rawIfaces = data.netDownload && data.netDownload.attributes && data.netDownload.attributes.interfaces;
     const ifaces = (Array.isArray(rawIfaces) ? rawIfaces : []).join(", ") || "LAN";
+    const netMetaEnt = (data.netDownload && data.netDownload.entity_id) || (data.netUpload && data.netUpload.entity_id) || "";
     const metaEl = this.shadowRoot.getElementById("net-iface-meta");
-    if (metaEl && metaEl.textContent !== ifaces) metaEl.textContent = ifaces;
+    if (metaEl) {
+      if (metaEl.textContent !== ifaces) metaEl.textContent = ifaces;
+      if (metaEl.classList) metaEl.classList.toggle("clickable", Boolean(netMetaEnt));
+      if (metaEl.dataset) {
+        if (netMetaEnt) {
+          metaEl.dataset.action = "more-info";
+          metaEl.dataset.entity = netMetaEnt;
+          metaEl.title = _t(lang, "moreInfoHint");
+        } else {
+          delete metaEl.dataset.action;
+          delete metaEl.dataset.entity;
+        }
+      }
+    }
 
     const netStyle = NETWORK_STYLES[this._config.network_style] ? this._config.network_style : "fiber";
     const speedMode = NETWORK_SPEED_MODES[this._config.network_speed_mode] ? this._config.network_speed_mode : "realtime";
@@ -2695,17 +3240,18 @@ class ZimaOSCard extends HTMLElement {
       }
     }
 
-    const downEnt = data.netDownload ? data.netDownload.entity_id : "";
-    const upEnt = data.netUpload ? data.netUpload.entity_id : "";
+    const moreHint = _t(lang, "moreInfoHint");
+    const downMore = _moreInfoAttrs(data.netDownload, moreHint);
+    const upMore = _moreInfoAttrs(data.netUpload, moreHint);
     const peakLbl = _t(lang, "peak");
     const fp = `${lang}|${downVal}|${upVal}|${this._downHistory.join(",")}|${this._upHistory.join(",")}`;
     this._setSectionHtml("sec-network", "network", fp, () => `
-      <div class="flow-card down ${downEnt ? "is-clickable" : ""}" ${downEnt ? `data-action="more-info" data-entity="${_esc(downEnt)}"` : ""}>
+      <div class="flow-card down ${downMore ? "clickable-card is-clickable" : ""}" ${downMore}>
         <div class="flow-head"><span class="flow-lbl">${_uiIconSvg("down")} ${_esc(_t(lang, "download"))}</span><span class="flow-peak">${_esc(peakLbl)} ${this._peakDown.toFixed(1)}</span></div>
         <div class="flow-val">${downVal !== null ? downVal.toFixed(2) : "--"}<span class="flow-unit">Mbit/s</span></div>
         ${_smoothSparkSvg(this._downHistory, "var(--md-sys-color-primary)", "zmDownGrad")}
       </div>
-      <div class="flow-card up ${upEnt ? "is-clickable" : ""}" ${upEnt ? `data-action="more-info" data-entity="${_esc(upEnt)}"` : ""}>
+      <div class="flow-card up ${upMore ? "clickable-card is-clickable" : ""}" ${upMore}>
         <div class="flow-head"><span class="flow-lbl">${_uiIconSvg("up")} ${_esc(_t(lang, "upload"))}</span><span class="flow-peak">${_esc(peakLbl)} ${this._peakUp.toFixed(1)}</span></div>
         <div class="flow-val">${upVal !== null ? upVal.toFixed(2) : "--"}<span class="flow-unit">Mbit/s</span></div>
         ${_smoothSparkSvg(this._upHistory, "var(--md-sys-color-tertiary)", "zmUpGrad")}
@@ -2716,27 +3262,42 @@ class ZimaOSCard extends HTMLElement {
   _renderBays(data) {
     const lang = this._lang || "id";
     const el = this.shadowRoot.getElementById("sec-bays");
-    if (this._config.show_storage === false) {
+    const isModularBays = this._config.card_mode === "bays";
+    const showBays = isModularBays || this._config.show_storage !== false;
+    if (!showBays) {
       el.classList.add("hidden");
       return;
     }
     const stAttrs = (data.storageUsage && data.storageUsage.attributes) || {};
     const disks = Array.isArray(stAttrs.disks) ? stAttrs.disks : [];
     if (!disks.length) {
-      el.classList.add("hidden");
+      if (isModularBays) {
+        el.classList.remove("hidden");
+        this._setSectionHtml("sec-bays", "bays", `${lang}|empty`, () => `
+          <div class="section-title"><span>${_esc(_t(lang, "baysTitle"))}</span></div>
+          <div class="empty-msg">${_esc(_t(lang, "noDisks"))}</div>
+        `);
+      } else {
+        el.classList.add("hidden");
+      }
       return;
     }
     el.classList.remove("hidden");
 
     const allHealthy = disks.every((d) => d.healthy !== false);
     const selected = disks.find((d) => d.id === this._selectedBayId) || null;
-    const fp = `${lang}|${JSON.stringify(disks)}|${this._selectedBayId}|${allHealthy}`;
+    const moreHint = _t(lang, "moreInfoHint");
+    const chassisMore = _moreInfoAttrs(data.storageProblem || data.storageUsage, moreHint);
+    const selMore = selected
+      ? _moreInfoAttrs((data.diskSensors && data.diskSensors[selected.id]) || data.diskMaxTemp || data.storageProblem, moreHint)
+      : "";
+    const fp = `${lang}|${JSON.stringify(disks)}|${this._selectedBayId}|${allHealthy}|${chassisMore}|${selMore}`;
     this._setSectionHtml("sec-bays", "bays", fp, () => `
       <div class="section-title"><span>${_esc(_t(lang, "baysTitle"))}</span><span class="section-meta">${_esc(_t(lang, "baysHint"))}</span></div>
       <div class="faceplate-shell">
         <div class="faceplate-bar">
           <span>${_esc(_t(lang, "chassisStorage"))} (${disks.length} ${_esc(_t(lang, "driveUnit"))})</span>
-          <span class="faceplate-badge ${allHealthy ? "" : "bad"}">${_esc(_t(lang, allHealthy ? "smartOk" : "checkDrive"))}</span>
+          <span class="faceplate-badge ${allHealthy ? "" : "bad"}${chassisMore ? " clickable" : ""}" ${chassisMore}>${_esc(_t(lang, allHealthy ? "smartOk" : "checkDrive"))}</span>
         </div>
         <div class="faceplate" style="--bay-count:${Math.min(Math.max(disks.length, 1), 6)}">
           ${disks.map((d) => {
@@ -2772,8 +3333,8 @@ class ZimaOSCard extends HTMLElement {
             </div>
           </div>
           <div style="display:flex;align-items:center;gap:6px">
-            ${selected.temperature ? `<span class="badge ${selected.temperature >= 55 ? "warn" : "ok"}">${selected.temperature}°C</span>` : ""}
-            <span class="badge ${selected.healthy !== false ? "ok" : "bad"}">${_esc(_t(lang, selected.healthy !== false ? "healthy" : "unhealthy"))}</span>
+            ${selected.temperature ? `<span class="badge ${selected.temperature >= 55 ? "warn" : "ok"}${selMore ? " clickable" : ""}" ${selMore}>${selected.temperature}°C</span>` : ""}
+            <span class="badge ${selected.healthy !== false ? "ok" : "bad"}${selMore ? " clickable" : ""}" ${selMore}>${_esc(_t(lang, selected.healthy !== false ? "healthy" : "unhealthy"))}</span>
           </div>
         </div>
       ` : ""}
@@ -2782,6 +3343,15 @@ class ZimaOSCard extends HTMLElement {
 
   _renderStats(data) {
     const lang = this._lang || "id";
+    const el = this.shadowRoot.getElementById("sec-stats");
+    const isModularStats = this._config.card_mode === "stats";
+    const showStats = isModularStats || this._config.show_stats !== false;
+    if (!showStats) {
+      if (el) el.classList.add("hidden");
+      return;
+    }
+    if (el) el.classList.remove("hidden");
+
     const appsAttrs = (data.appsRunning && data.appsRunning.attributes) || {};
     const stAttrs = (data.storageUsage && data.storageUsage.attributes) || {};
     const running = _num(data.appsRunning && data.appsRunning.state, 0);
@@ -2791,22 +3361,39 @@ class ZimaOSCard extends HTMLElement {
     const raids = (stAttrs.raids || []).length;
     const usbCount = _num(data.usbDrives && data.usbDrives.state, (stAttrs.usb_disks || []).length);
 
-    const fp = `${lang}|${running}|${totalApps}|${upgradable}|${volumes}|${raids}|${usbCount}`;
+    const moreHint = _t(lang, "moreInfoHint");
+    const canJumpApps = !isModularStats && this._config.show_apps !== false;
+    const canJumpStorage = !isModularStats && this._config.show_storage_tab !== false;
+    const appsAct = canJumpApps
+      ? `data-action="jump-apps" data-filter="all"`
+      : _moreInfoAttrs(data.appsRunning, moreHint);
+    const updAct = canJumpApps
+      ? `data-action="jump-apps" data-filter="update"`
+      : _moreInfoAttrs(data.appsUpgradable || data.appsRunning, moreHint);
+    const poolAct = canJumpStorage
+      ? `data-action="jump-tab" data-tab="storage"`
+      : _moreInfoAttrs(data.storageUsage, moreHint);
+    const auxEnt = raids > 0 ? (data.raidProblem || data.storageUsage) : (data.usbDrives || data.storageUsage);
+    const auxAct = canJumpStorage
+      ? `data-action="jump-tab" data-tab="storage"`
+      : _moreInfoAttrs(auxEnt, moreHint);
+
+    const fp = `${lang}|${running}|${totalApps}|${upgradable}|${volumes}|${raids}|${usbCount}|${this._config.card_mode || "full"}|${this._config.show_apps !== false}|${this._config.show_storage_tab !== false}`;
     this._setSectionHtml("sec-stats", "stats", fp, () => `
       <div class="stat-grid">
-        <div class="stat-tile" data-action="jump-apps" data-filter="all">
+        <div class="stat-tile ${appsAct ? "clickable-card" : ""}" ${appsAct}>
           <div class="stat-num">${running}/${totalApps}</div>
           <div class="stat-lbl">${_esc(_t(lang, "statApps"))}</div>
         </div>
-        <div class="stat-tile ${upgradable > 0 ? "has-update" : ""}" data-action="jump-apps" data-filter="update">
+        <div class="stat-tile ${upgradable > 0 ? "has-update" : ""} ${updAct ? "clickable-card" : ""}" ${updAct}>
           <div class="stat-num">${upgradable}</div>
           <div class="stat-lbl">${_esc(_t(lang, "statAppUpd"))}</div>
         </div>
-        <div class="stat-tile" data-action="jump-tab" data-tab="storage">
+        <div class="stat-tile ${poolAct ? "clickable-card" : ""}" ${poolAct}>
           <div class="stat-num">${volumes}</div>
           <div class="stat-lbl">${_esc(_t(lang, "statPools"))}</div>
         </div>
-        <div class="stat-tile" data-action="jump-tab" data-tab="storage">
+        <div class="stat-tile ${auxAct ? "clickable-card" : ""}" ${auxAct}>
           <div class="stat-num">${raids > 0 ? raids : usbCount}</div>
           <div class="stat-lbl">${_esc(_t(lang, raids > 0 ? "statRaid" : "statUsb"))}</div>
         </div>
@@ -2816,11 +3403,16 @@ class ZimaOSCard extends HTMLElement {
 
   _renderAppsSection(data) {
     const lang = this._lang || "id";
-    const el = this.shadowRoot.getElementById("sec-apps");
-    if (this._config.show_apps === false) {
-      el.innerHTML = `<div class="empty-msg">${_esc(_t(lang, "appsHidden"))}</div>`;
+    const toolbarEl = this.shadowRoot.getElementById("sec-apps-toolbar");
+    const showApps = this._config.card_mode === "apps" || this._config.show_apps !== false;
+    if (!showApps) {
+      if (toolbarEl) toolbarEl.classList.add("hidden");
+      this._setSectionHtml("sec-apps", "appsList", `hidden|${lang}`, () =>
+        `<div class="empty-msg">${_esc(_t(lang, "appsHidden"))}</div>`
+      );
       return;
     }
+    if (toolbarEl) toolbarEl.classList.remove("hidden");
 
     const filterDef = [
       ["all", _t(lang, "filterAll")],
@@ -2880,6 +3472,8 @@ class ZimaOSCard extends HTMLElement {
         const mono = _esc((app.title || app.id || "A").slice(0, 2).toUpperCase());
         const webUrl = _safeUrl(app.web_url);
         const swEntity = sw ? sw.entity_id : "";
+        const appUpdEnt = (data.appUpdates || {})[app.id];
+        const appMoreEnt = (appUpdEnt && appUpdEnt.entity_id) || swEntity || "";
 
         const leadingHtml = iconUrl
           ? `<img class="app-img-icon" src="${_esc(iconUrl)}" alt="" loading="lazy" />`
@@ -2919,6 +3513,7 @@ class ZimaOSCard extends HTMLElement {
                   ${webUrl ? `<a class="mini-btn tonal" href="${_esc(webUrl)}" target="_blank" rel="noopener noreferrer">${_esc(_t(lang, "openWebUi"))} ${_uiIconSvg("open")}</a>` : ""}
                   ${app.controllable !== false ? `<button class="mini-btn" data-action="restart-app" data-app-id="${_esc(app.id)}">${_uiIconSvg("restart")} Restart</button>` : ""}
                   ${app.update_available ? `<button class="mini-btn update" data-action="update-app" data-app-id="${_esc(app.id)}">${_uiIconSvg("update")} ${_esc(_t(lang, "updateImage"))}</button>` : ""}
+                  ${appMoreEnt ? `<button class="mini-btn" data-action="more-info" data-entity="${_esc(appMoreEnt)}" title="${_esc(_t(lang, "moreInfoHint"))}">${_uiIconSvg("clock")} ${_esc(_t(lang, "historyBtn"))}</button>` : ""}
                 </div>
               </div>
             ` : ""}
@@ -2936,6 +3531,7 @@ class ZimaOSCard extends HTMLElement {
     const disks = Array.isArray(stAttrs.disks) ? stAttrs.disks : [];
     const usbDisks = Array.isArray(stAttrs.usb_disks) ? stAttrs.usb_disks : [];
     const usbAutoOn = data.usbAutoMount ? this._isSwitchOn(data.usbAutoMount) : null;
+    const moreHint = _t(lang, "moreInfoHint");
 
     const fp = `${lang}|${JSON.stringify(volumes)}|${JSON.stringify(raids)}|${JSON.stringify(disks)}|${JSON.stringify(usbDisks)}|${usbAutoOn}`;
     this._setSectionHtml("sec-storage", "storageTab", fp, () => {
@@ -2943,8 +3539,9 @@ class ZimaOSCard extends HTMLElement {
         ? `<div class="m3-seg-list">${volumes.map((v) => {
             const pct = Math.max(0, Math.min(100, _num(v.used_pct, 0)));
             const tone = pct > 90 ? "bad" : (pct > 75 ? "warn" : "primary");
+            const volMore = _moreInfoAttrs((data.volumeSensors && data.volumeSensors[v.id]) || data.storageUsage, moreHint);
             return `
-              <div class="m3-seg-item">
+              <div class="m3-seg-item ${volMore ? "clickable-row" : ""}" ${volMore}>
                 <div class="bar-head">
                   <span>${_esc(v.name || v.mount_point)} <span style="color:var(--md-sys-color-on-surface-variant);font-weight:600">(${_esc(v.mount_point)}${v.fs_type ? ` • ${_esc(v.fs_type)}` : ""})</span></span>
                   <span>${_esc(_fmtGb(v.used_gb))} / ${_esc(_fmtGb(v.total_gb))} • <strong>${pct.toFixed(1)}%</strong></span>
@@ -2959,21 +3556,24 @@ class ZimaOSCard extends HTMLElement {
         <div class="group-section">
           <div class="section-title"><span>${_esc(_t(lang, "raidArrays"))}</span><span class="section-meta">${raids.length} ${_esc(_t(lang, "arrayUnit"))}</span></div>
           <div class="m3-seg-list">
-            ${raids.map((r) => `
-              <div class="m3-seg-item kv-seg">
-                <div class="kv-seg-left">
-                  ${_shapeIconBadgeHtml("squircle_40", _uiIconSvg("raid"), r.healthy !== false ? "primary" : "bad")}
-                  <div>
-                    <strong>${_esc(r.device || r.name)}</strong> (${_esc(r.level)})
-                    <div class="kv-sub">
-                      ${r.active_devices}/${r.raid_devices} ${_esc(_t(lang, "active"))} • ${_esc(_fmtGb(r.size_gb))}
-                      ${r.sync_progress !== null && r.sync_progress !== undefined ? ` • Sync ${r.sync_progress}%` : ""}
+            ${raids.map((r) => {
+              const raidMore = _moreInfoAttrs((data.raidSensors && data.raidSensors[r.id]) || data.raidProblem || data.storageUsage, moreHint);
+              return `
+                <div class="m3-seg-item kv-seg ${raidMore ? "clickable-row" : ""}" ${raidMore}>
+                  <div class="kv-seg-left">
+                    ${_shapeIconBadgeHtml("squircle_40", _uiIconSvg("raid"), r.healthy !== false ? "primary" : "bad")}
+                    <div>
+                      <strong>${_esc(r.device || r.name)}</strong> (${_esc(r.level)})
+                      <div class="kv-sub">
+                        ${r.active_devices}/${r.raid_devices} ${_esc(_t(lang, "active"))} • ${_esc(_fmtGb(r.size_gb))}
+                        ${r.sync_progress !== null && r.sync_progress !== undefined ? ` • Sync ${r.sync_progress}%` : ""}
+                      </div>
                     </div>
                   </div>
+                  <span class="badge ${r.healthy !== false ? "ok" : "bad"}">${_esc(r.state || "unknown")}</span>
                 </div>
-                <span class="badge ${r.healthy !== false ? "ok" : "bad"}">${_esc(r.state || "unknown")}</span>
-              </div>
-            `).join("")}
+              `;
+            }).join("")}
           </div>
         </div>
       ` : "";
@@ -2981,31 +3581,35 @@ class ZimaOSCard extends HTMLElement {
       const diskHtml = `
         <div class="group-section">
           <div class="section-title"><span>${_esc(_t(lang, "disksTitle"))}</span><span class="section-meta">${disks.length} ${_esc(_t(lang, "driveUnit"))}</span></div>
-          ${disks.length ? `<div class="m3-seg-list">${disks.map((d) => `
-            <div class="m3-seg-item kv-seg">
-              <div class="kv-seg-left">
-                ${_shapeIconBadgeHtml(
-                  String(d.disk_type || "").toUpperCase() === "NVME" ? "clover4_40" : "squircle_40",
-                  _uiIconSvg("disk"),
-                  d.healthy !== false ? "primary" : "bad",
-                )}
-                <div>
-                  <strong>${_esc(d.model || d.name)}</strong>
-                  <div class="kv-sub">${_esc(d.path)} • ${_esc(d.disk_interface || d.disk_type)} • ${_esc(_fmtGb(d.size_gb))}${d.power_on_hours ? ` • ${d.power_on_hours} ${_esc(_t(lang, "hours"))}` : ""}${d.percentage_used !== null && d.percentage_used !== undefined && ["NVME", "SSD"].includes(String(d.disk_type || "").toUpperCase()) ? ` • ${_esc(_t(lang, "wear"))} ${d.percentage_used}%` : ""}</div>
+          ${disks.length ? `<div class="m3-seg-list">${disks.map((d) => {
+            const diskMore = _moreInfoAttrs((data.diskSensors && data.diskSensors[d.id]) || data.diskMaxTemp || data.storageProblem, moreHint);
+            return `
+              <div class="m3-seg-item kv-seg ${diskMore ? "clickable-row" : ""}" ${diskMore}>
+                <div class="kv-seg-left">
+                  ${_shapeIconBadgeHtml(
+                    String(d.disk_type || "").toUpperCase() === "NVME" ? "clover4_40" : "squircle_40",
+                    _uiIconSvg("disk"),
+                    d.healthy !== false ? "primary" : "bad",
+                  )}
+                  <div>
+                    <strong>${_esc(d.model || d.name)}</strong>
+                    <div class="kv-sub">${_esc(d.path)} • ${_esc(d.disk_interface || d.disk_type)} • ${_esc(_fmtGb(d.size_gb))}${d.power_on_hours ? ` • ${d.power_on_hours} ${_esc(_t(lang, "hours"))}` : ""}${d.percentage_used !== null && d.percentage_used !== undefined && ["NVME", "SSD"].includes(String(d.disk_type || "").toUpperCase()) ? ` • ${_esc(_t(lang, "wear"))} ${d.percentage_used}%` : ""}</div>
+                  </div>
+                </div>
+                <div style="display:flex;align-items:center;gap:6px;flex-shrink:0">
+                  ${d.temperature ? `<span class="badge ${d.temperature >= 55 ? "warn" : ""}">${d.temperature}°C</span>` : ""}
+                  <span class="badge ${d.healthy !== false ? "ok" : "bad"}">${_esc(_t(lang, d.healthy !== false ? "healthy" : "unhealthy"))}</span>
                 </div>
               </div>
-              <div style="display:flex;align-items:center;gap:6px;flex-shrink:0">
-                ${d.temperature ? `<span class="badge ${d.temperature >= 55 ? "warn" : ""}">${d.temperature}°C</span>` : ""}
-                <span class="badge ${d.healthy !== false ? "ok" : "bad"}">${_esc(_t(lang, d.healthy !== false ? "healthy" : "unhealthy"))}</span>
-              </div>
-            </div>
-          `).join("")}</div>` : `<div class="empty-msg">${_esc(_t(lang, "noDisks"))}</div>`}
+            `;
+          }).join("")}</div>` : `<div class="empty-msg">${_esc(_t(lang, "noDisks"))}</div>`}
         </div>
       `;
 
+      const usbMore = _moreInfoAttrs(data.usbDrives, moreHint);
       const usbHtml = (usbAutoOn !== null || usbDisks.length > 0) ? `
         <div class="group-section">
-          <div class="section-title"><span>${_esc(_t(lang, "usbTitle"))}</span><span class="section-meta">${usbDisks.length} ${_esc(_t(lang, "connected"))}</span></div>
+          <div class="section-title"><span>${_esc(_t(lang, "usbTitle"))}</span><span class="section-meta ${usbMore ? "clickable" : ""}" ${usbMore}>${usbDisks.length} ${_esc(_t(lang, "connected"))}</span></div>
           <div class="m3-seg-list">
             ${usbAutoOn !== null ? `
               <div class="m3-seg-item kv-seg">
@@ -3017,7 +3621,7 @@ class ZimaOSCard extends HTMLElement {
               </div>
             ` : ""}
             ${usbDisks.map((u) => `
-              <div class="m3-seg-item kv-seg">
+              <div class="m3-seg-item kv-seg ${usbMore ? "clickable-row" : ""}" ${usbMore}>
                 <span>${_esc(u.model || u.name)} (${_esc(u.path)})</span>
                 <strong>${_esc(_fmtGb(u.size_gb))}</strong>
               </div>
@@ -3026,9 +3630,10 @@ class ZimaOSCard extends HTMLElement {
         </div>
       ` : "";
 
+      const poolMore = _moreInfoAttrs(data.storageUsage, moreHint);
       return `
         <div class="group-section">
-          <div class="section-title"><span>${_esc(_t(lang, "storagePools"))}</span><span class="section-meta">${volumes.length} ${_esc(_t(lang, "volumeUnit"))}</span></div>
+          <div class="section-title"><span>${_esc(_t(lang, "storagePools"))}</span><span class="section-meta ${poolMore ? "clickable" : ""}" ${poolMore}>${volumes.length} ${_esc(_t(lang, "volumeUnit"))}</span></div>
           ${volHtml}
         </div>
         ${raidHtml}
@@ -3048,14 +3653,28 @@ class ZimaOSCard extends HTMLElement {
     const services = Array.isArray(infoAttrs.services) ? infoAttrs.services : [];
     const hasWake = Boolean(data.wakeButton);
 
+    const moreHint = _t(lang, "moreInfoHint");
+    const copyHint = _t(lang, "copyHint");
+    const sysMore = _moreInfoAttrs(data.systemInfo, moreHint);
+    const verMore = _moreInfoAttrs(data.osUpdateEntity || data.osVersion || data.systemInfo, moreHint);
+    const smbMore = _moreInfoAttrs(data.smbShares || data.systemInfo, moreHint);
+    const gpuMore = _moreInfoAttrs(data.gpuUsage, moreHint);
+    const upsStatusMore = _moreInfoAttrs(data.upsOnline || data.upsBattery, moreHint);
+    const upsValMore = _moreInfoAttrs(data.upsBattery || data.upsOnline, moreHint);
+    const vmMore = _moreInfoAttrs(data.vmsRunning, moreHint);
+
+    const hostnameVal = infoAttrs.hostname || "-";
+    const hostCopyAttr = hostnameVal !== "-"
+      ? `data-action="copy-text" data-value="${_esc(hostnameVal)}" data-label="Hostname" title="${_esc(copyHint)}"`
+      : sysMore;
     const hostRows = [
-      ["Hostname", infoAttrs.hostname || "-"],
-      [_t(lang, "hwModel"), infoAttrs.model || "-"],
-      [_t(lang, "arch"), infoAttrs.arch || "-"],
-      [_t(lang, "zimaVer"), `${infoAttrs.os_version || "-"}${infoAttrs.os_codename ? ` (${infoAttrs.os_codename})` : ""}`],
+      ["Hostname", hostnameVal, hostCopyAttr],
+      [_t(lang, "hwModel"), infoAttrs.model || "-", sysMore],
+      [_t(lang, "arch"), infoAttrs.arch || "-", sysMore],
+      [_t(lang, "zimaVer"), `${infoAttrs.os_version || "-"}${infoAttrs.os_codename ? ` (${infoAttrs.os_codename})` : ""}`, verMore],
     ];
     if (infoAttrs.cpu_model) {
-      hostRows.push([_t(lang, "processor"), `${infoAttrs.cpu_model}${infoAttrs.cpu_frequency_ghz ? ` (${infoAttrs.cpu_frequency_ghz} GHz)` : ""}`]);
+      hostRows.push([_t(lang, "processor"), `${infoAttrs.cpu_model}${infoAttrs.cpu_frequency_ghz ? ` (${infoAttrs.cpu_frequency_ghz} GHz)` : ""}`, sysMore]);
     }
     if (infoAttrs.memory_type || infoAttrs.memory_frequency) {
       const memParts = [
@@ -3063,14 +3682,14 @@ class ZimaOSCard extends HTMLElement {
         infoAttrs.memory_frequency,
         infoAttrs.memory_slots_used ? `${infoAttrs.memory_slots_used} Slot` : "",
       ].filter(Boolean);
-      hostRows.push([_t(lang, "ramLabel"), memParts.join(" • ")]);
+      hostRows.push([_t(lang, "ramLabel"), memParts.join(" • "), sysMore]);
     }
     if (Array.isArray(infoAttrs.gpu_models) && infoAttrs.gpu_models.length) {
-      hostRows.push([_t(lang, "gpuLabel"), infoAttrs.gpu_models.join(", ")]);
+      hostRows.push([_t(lang, "gpuLabel"), infoAttrs.gpu_models.join(", "), sysMore]);
     }
-    if (infoAttrs.kernel_version) hostRows.push([_t(lang, "kernel"), infoAttrs.kernel_version]);
+    if (infoAttrs.kernel_version) hostRows.push([_t(lang, "kernel"), infoAttrs.kernel_version, sysMore]);
     if (infoAttrs.smb_shares_count !== undefined) {
-      hostRows.push([_t(lang, "smbRow"), `${infoAttrs.smb_shares_count} ${_t(lang, "smbShare")} / ${infoAttrs.smb_connections_count || 0} ${_t(lang, "active")}`]);
+      hostRows.push([_t(lang, "smbRow"), `${infoAttrs.smb_shares_count} ${_t(lang, "smbShare")} / ${infoAttrs.smb_connections_count || 0} ${_t(lang, "active")}`, smbMore]);
     }
 
     const powerAlert = this._rebootPending
@@ -3097,8 +3716,8 @@ class ZimaOSCard extends HTMLElement {
           ${baseUrl ? `<a class="mini-btn tonal" href="${_esc(baseUrl)}" target="_blank" rel="noopener noreferrer">${_esc(_t(lang, "openZimaUi"))} ${_uiIconSvg("open")}</a>` : ""}
         </div>
         <div class="m3-seg-list">
-          ${hostRows.map(([k, v]) => `
-            <div class="m3-seg-item kv-seg">
+          ${hostRows.map(([k, v, attr]) => `
+            <div class="m3-seg-item kv-seg ${attr ? "clickable-row" : ""}" ${attr}>
               <span style="color:var(--md-sys-color-on-surface-variant)">${_esc(k)}</span>
               <strong>${_esc(v)}</strong>
             </div>
@@ -3108,31 +3727,31 @@ class ZimaOSCard extends HTMLElement {
 
       ${gpu ? `
         <div class="group-section">
-          <div class="section-title"><span>${_esc(_t(lang, "gpuTelemetry"))}</span><span class="section-meta">${_esc(gpu.name || "GPU")}</span></div>
+          <div class="section-title"><span>${_esc(_t(lang, "gpuTelemetry"))}</span><span class="section-meta ${gpuMore ? "clickable" : ""}" ${gpuMore}>${_esc(gpu.name || "GPU")}</span></div>
           <div class="m3-seg-list">
-            <div class="m3-seg-item kv-seg"><span>${_esc(_t(lang, "gpuUsage"))}</span><strong>${gpu.usage_pct ?? "--"}%</strong></div>
-            ${gpu.temperature ? `<div class="m3-seg-item kv-seg"><span>${_esc(_t(lang, "gpuTemp"))}</span><strong>${gpu.temperature}°C</strong></div>` : ""}
+            <div class="m3-seg-item kv-seg ${gpuMore ? "clickable-row" : ""}" ${gpuMore}><span>${_esc(_t(lang, "gpuUsage"))}</span><strong>${gpu.usage_pct ?? "--"}%</strong></div>
+            ${gpu.temperature ? `<div class="m3-seg-item kv-seg ${gpuMore ? "clickable-row" : ""}" ${gpuMore}><span>${_esc(_t(lang, "gpuTemp"))}</span><strong>${gpu.temperature}°C</strong></div>` : ""}
           </div>
         </div>
       ` : ""}
 
       ${ups ? `
         <div class="group-section">
-          <div class="section-title"><span>${_esc(_t(lang, "upsTitle"))}</span><span class="badge ${ups.online ? "ok" : "bad"}">${_esc(_t(lang, ups.online ? "acNormal" : "batteryMode"))}</span></div>
+          <div class="section-title"><span>${_esc(_t(lang, "upsTitle"))}</span><span class="badge ${ups.online ? "ok" : "bad"}${upsStatusMore ? " clickable" : ""}" ${upsStatusMore}>${_esc(_t(lang, ups.online ? "acNormal" : "batteryMode"))}</span></div>
           <div class="m3-seg-list">
-            <div class="m3-seg-item kv-seg"><span>${_esc(_t(lang, "upsUnit"))}</span><strong>${_esc(ups.name || "UPS")}</strong></div>
-            ${ups.battery_pct !== null && ups.battery_pct !== undefined ? `<div class="m3-seg-item kv-seg"><span>${_esc(_t(lang, "battery"))}</span><strong>${ups.battery_pct}%</strong></div>` : ""}
-            ${ups.load_pct !== null && ups.load_pct !== undefined ? `<div class="m3-seg-item kv-seg"><span>${_esc(_t(lang, "powerLoad"))}</span><strong>${ups.load_pct}%</strong></div>` : ""}
+            <div class="m3-seg-item kv-seg ${upsValMore ? "clickable-row" : ""}" ${upsValMore}><span>${_esc(_t(lang, "upsUnit"))}</span><strong>${_esc(ups.name || "UPS")}</strong></div>
+            ${ups.battery_pct !== null && ups.battery_pct !== undefined ? `<div class="m3-seg-item kv-seg ${upsValMore ? "clickable-row" : ""}" ${upsValMore}><span>${_esc(_t(lang, "battery"))}</span><strong>${ups.battery_pct}%</strong></div>` : ""}
+            ${ups.load_pct !== null && ups.load_pct !== undefined ? `<div class="m3-seg-item kv-seg ${upsValMore ? "clickable-row" : ""}" ${upsValMore}><span>${_esc(_t(lang, "powerLoad"))}</span><strong>${ups.load_pct}%</strong></div>` : ""}
           </div>
         </div>
       ` : ""}
 
       ${vms.length ? `
         <div class="group-section">
-          <div class="section-title"><span>${_esc(_t(lang, "vmTitle"))}</span><span class="section-meta">${vms.length} VM</span></div>
+          <div class="section-title"><span>${_esc(_t(lang, "vmTitle"))}</span><span class="section-meta ${vmMore ? "clickable" : ""}" ${vmMore}>${vms.length} VM</span></div>
           <div class="m3-seg-list">
             ${vms.map((vm) => `
-              <div class="m3-seg-item kv-seg">
+              <div class="m3-seg-item kv-seg ${vmMore ? "clickable-row" : ""}" ${vmMore}>
                 <div class="kv-seg-left">
                   ${_shapeIconBadgeHtml("squircle_40", _uiIconSvg("vm"), vm.running ? "primary" : "neutral")}
                   <div>
@@ -3228,17 +3847,29 @@ class ZimaOSCard extends HTMLElement {
       return;
     }
 
+    if (action === "copy-text" && target.dataset.value) {
+      const val = target.dataset.value;
+      const label = target.dataset.label || "Text";
+      if (typeof navigator !== "undefined" && navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(val).catch(() => {});
+      }
+      this._showToast(`${label} ${val} ${_t(lang, "copiedToast")}`);
+      return;
+    }
+
+    if (action === "noop") return;
+
     if (action === "tab" && target.dataset.tab) {
       this._activeTab = target.dataset.tab;
       this._renderTabBar();
-      this._applyLayoutVisibility();
+      this._applyLayoutVisibility(true);
       return;
     }
 
     if (action === "jump-tab" && target.dataset.tab) {
       this._activeTab = target.dataset.tab;
       this._renderTabBar();
-      this._applyLayoutVisibility();
+      this._applyLayoutVisibility(true);
       return;
     }
 
@@ -3247,7 +3878,7 @@ class ZimaOSCard extends HTMLElement {
       this._activeTab = "apps";
       this._renderTabBar();
       this._renderAppsSection(data);
-      this._applyLayoutVisibility();
+      this._applyLayoutVisibility(true);
       return;
     }
 
@@ -3444,27 +4075,40 @@ function _cleanDeviceLabel(rawName, fallbackModel = "ZimaOS NAS") {
   return raw;
 }
 
+const _EDITOR_CHECKS = [
+  ["show_header", "tShowHeader"],
+  ["show_header_status", "tShowHeaderStatus"],
+  ["show_header_icon", "tShowHeaderIcon"],
+  ["show_apps", "tApps"],
+  ["show_storage_tab", "tStorageTab"],
+  ["show_system", "tSystemTab"],
+  ["animations", "tAnimations"],
+  ["compact", "tCompact"],
+];
+
 class ZimaOSCardEditor extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
-    this._config = { ...DEFAULT_CONFIG };
+    this._config = _normalizeConfig({});
     this._hass = null;
     this._built = false;
     this._devicesFp = null;
     this._edLang = null;
-    this._titleTimer = null;
+    this._dragSec = null;
+    this._dragHdr = null;
+    this._scrollSnap = null;
+    this._scrollSnapTs = 0;
+    this._scrollTimers = [];
+    this._cancelScrollLock = null;
   }
 
   disconnectedCallback() {
-    if (this._titleTimer) {
-      clearTimeout(this._titleTimer);
-      this._titleTimer = null;
-    }
+    this._cancelPendingScrollRestore();
   }
 
   setConfig(config) {
-    this._config = { ...DEFAULT_CONFIG, ...(config || {}) };
+    this._config = _normalizeConfig(config);
     this._ensureShell();
     this._sync();
   }
@@ -3475,13 +4119,167 @@ class ZimaOSCardEditor extends HTMLElement {
     this._sync();
   }
 
+  _getScrollAncestors() {
+    const out = [];
+    let cur = this.parentElement || (typeof this.getRootNode === "function" ? this.getRootNode().host : null) || null;
+    let hops = 0;
+    while (cur && hops < 24) {
+      const sh = Number(cur.scrollHeight);
+      const ch = Number(cur.clientHeight);
+      const st = Number(cur.scrollTop);
+      if (Number.isFinite(sh) && Number.isFinite(ch) && sh > ch + 1 && Number.isFinite(st)) {
+        const isDocScroller = typeof document !== "undefined" && cur === document.scrollingElement;
+        let isScrollable = st > 0 || isDocScroller;
+        if (!isScrollable) {
+          if (typeof getComputedStyle === "function" && typeof window !== "undefined") {
+            try {
+              const oy = getComputedStyle(cur).overflowY;
+              if (oy === "auto" || oy === "scroll" || oy === "overlay") isScrollable = true;
+            } catch (_err) {
+              isScrollable = true;
+            }
+          } else {
+            isScrollable = true;
+          }
+        }
+        if (isScrollable) {
+          out.push({ el: cur, top: st });
+        }
+      }
+      if (cur.parentElement) {
+        cur = cur.parentElement;
+      } else if (typeof cur.getRootNode === "function") {
+        const rootNode = cur.getRootNode();
+        cur = rootNode && rootNode.host ? rootNode.host : null;
+      } else {
+        cur = null;
+      }
+      hops += 1;
+    }
+    return out;
+  }
+
+  _captureScrollPositions() {
+    const list = this._getScrollAncestors();
+    if (list.length > 0) {
+      this._scrollSnap = list;
+      this._scrollSnapTs = Date.now();
+    }
+  }
+
+  _cancelPendingScrollRestore() {
+    if (Array.isArray(this._scrollTimers)) {
+      for (const entry of this._scrollTimers) {
+        if (entry.kind === "raf" && typeof cancelAnimationFrame === "function") {
+          cancelAnimationFrame(entry.id);
+        } else if (entry.kind === "timeout") {
+          clearTimeout(entry.id);
+        }
+      }
+    }
+    this._scrollTimers = [];
+    if (typeof this._cancelScrollLock === "function") {
+      this._cancelScrollLock();
+      this._cancelScrollLock = null;
+    }
+  }
+
+  _scheduleScrollRestore() {
+    const snap = Array.isArray(this._scrollSnap) && this._scrollSnap.length > 0 ? this._scrollSnap : null;
+    if (!snap) return;
+    this._cancelPendingScrollRestore();
+
+    const applySnap = () => {
+      for (const item of snap) {
+        if (item.el && Number.isFinite(item.top) && Math.abs((Number(item.el.scrollTop) || 0) - item.top) > 1) {
+          item.el.scrollTop = item.top;
+        }
+      }
+    };
+
+    applySnap();
+    Promise.resolve().then(applySnap);
+
+    const onUserScroll = () => {
+      this._cancelPendingScrollRestore();
+      this._scrollSnap = null;
+    };
+    if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+      window.addEventListener("wheel", onUserScroll, { passive: true, once: true });
+      window.addEventListener("touchmove", onUserScroll, { passive: true, once: true });
+      this._cancelScrollLock = () => {
+        window.removeEventListener("wheel", onUserScroll);
+        window.removeEventListener("touchmove", onUserScroll);
+      };
+    }
+
+    if (typeof requestAnimationFrame === "function") {
+      const r1 = requestAnimationFrame(() => {
+        applySnap();
+        const r2 = requestAnimationFrame(() => applySnap());
+        this._scrollTimers.push({ kind: "raf", id: r2 });
+      });
+      this._scrollTimers.push({ kind: "raf", id: r1 });
+    }
+    const t1 = setTimeout(() => {
+      applySnap();
+      this._cancelPendingScrollRestore();
+    }, 90);
+    this._scrollTimers.push({ kind: "timeout", id: t1 });
+  }
+
   _emit(updated) {
+    if (!this._scrollSnap || (Date.now() - (this._scrollSnapTs || 0)) > 400) {
+      this._captureScrollPositions();
+    }
     this._config = updated;
     this.dispatchEvent(new CustomEvent("config-changed", {
       detail: { config: updated },
       bubbles: true,
       composed: true,
     }));
+    this._scheduleScrollRestore();
+  }
+
+  _moveSection(secKey, dir) {
+    const cur = Array.isArray(this._config.section_order) && this._config.section_order.length
+      ? [...this._config.section_order]
+      : [...DEFAULT_SECTION_ORDER];
+    const idx = cur.indexOf(secKey);
+    const targetIdx = idx + dir;
+    if (idx < 0 || targetIdx < 0 || targetIdx >= cur.length) return;
+    cur.splice(idx, 1);
+    cur.splice(targetIdx, 0, secKey);
+    this._emit({ ...this._config, section_order: cur });
+    this._sync();
+  }
+
+  _reorderSection(dragKey, dropKey) {
+    if (!dragKey || !dropKey || dragKey === dropKey) return;
+    const cur = Array.isArray(this._config.section_order) && this._config.section_order.length
+      ? [...this._config.section_order]
+      : [...DEFAULT_SECTION_ORDER];
+    const fromIdx = cur.indexOf(dragKey);
+    const toIdx = cur.indexOf(dropKey);
+    if (fromIdx < 0 || toIdx < 0) return;
+    cur.splice(fromIdx, 1);
+    cur.splice(toIdx, 0, dragKey);
+    this._emit({ ...this._config, section_order: cur });
+    this._sync();
+  }
+
+  _reorderHeaderItem(dragKey, dropKey) {
+    if (!dragKey || !dropKey || dragKey === dropKey) return;
+    const cur = Array.isArray(this._config.header_items)
+      ? [...this._config.header_items]
+      : [...DEFAULT_HEADER_ITEMS];
+    const fromIdx = cur.indexOf(dragKey);
+    const toIdx = cur.indexOf(dropKey);
+    if (fromIdx < 0 || toIdx < 0) return;
+    cur.splice(fromIdx, 1);
+    cur.splice(toIdx, 0, dragKey);
+    this._emit({ ...this._config, header_items: cur });
+    this._sync();
   }
 
   _devices() {
@@ -3504,19 +4302,12 @@ class ZimaOSCardEditor extends HTMLElement {
   _ensureShell() {
     if (this._built) return;
     this._built = true;
-    const toggleDefs = [
-      ["animations", "Animasi Spring M3"],
-      ["show_resources", "Gauge CPU, RAM & Storage"],
-      ["show_network", "Traffic Jaringan Live"],
-      ["show_storage", "Visual Drive Bay & Storage"],
-      ["show_apps", "Daftar & Kontrol Aplikasi"],
-      ["compact", "Mode Ringkas (Compact)"],
-    ];
 
     this.shadowRoot.innerHTML = `
       <style>
         :host {
           display: block;
+          overflow-anchor: none;
           --md-ed-primary: var(--primary-color, #0b57d0);
           --md-ed-primary-filled: var(--md-ed-primary);
           --md-ed-surface: var(--ha-card-background, var(--card-background-color, #ffffff));
@@ -3527,14 +4318,15 @@ class ZimaOSCardEditor extends HTMLElement {
           --md-ed-outline: color-mix(in srgb, var(--md-ed-text) 38%, transparent);
         }
         .ed {
-          display: flex; flex-direction: column; gap: 12px; padding: 4px 0;
+          display: flex; flex-direction: column; gap: 9px; padding: 4px 0;
+          overflow-anchor: none;
           font-family: "Roboto Flex", "Google Sans", Roboto, "Liberation Sans", Arial, system-ui, sans-serif;
           color: var(--md-ed-text);
         }
         .ed-field {
           background: var(--md-ed-container);
           border-radius: 14px 14px 4px 4px;
-          padding: 8px 12px 6px 12px;
+          padding: 7px 11px 5px 11px;
           border-bottom: 1.5px solid var(--md-ed-outline);
           transition: border-color 150ms ease, background-color 150ms ease;
           min-width: 0;
@@ -3563,16 +4355,53 @@ class ZimaOSCardEditor extends HTMLElement {
         .ed-sec-lbl {
           font-size: 12px; font-weight: 800; color: var(--md-ed-text); margin-top: 2px;
         }
-        .checks { display: flex; flex-direction: column; gap: 3px; }
+        .ed-sec-sub {
+          font-size: 11px; font-weight: 500; color: var(--md-ed-muted);
+          margin-top: -6px; margin-bottom: 2px; line-height: 1.35;
+        }
+        .ed-chip-grid {
+          display: flex; flex-wrap: wrap; gap: 5px; overflow-anchor: none;
+        }
+        .ed-chip {
+          display: inline-flex; align-items: center; gap: 5px;
+          padding: 5px 10px; border-radius: 9999px;
+          border: 1px solid var(--md-ed-outline);
+          background: var(--md-ed-surface);
+          color: var(--md-ed-text);
+          font-family: inherit; font-size: 11.5px; font-weight: 600;
+          cursor: pointer; user-select: none;
+          transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 150ms ease;
+        }
+        .ed-chip:hover { background: var(--md-ed-container); }
+        .ed-chip:active { transform: scale(0.95); }
+        .ed-chip.is-selected {
+          background: color-mix(in srgb, var(--md-ed-primary) 20%, var(--md-ed-surface));
+          border-color: var(--md-ed-primary);
+          color: var(--md-ed-text);
+          font-weight: 700;
+        }
+        .ed-chip-ico {
+          display: inline-flex; align-items: center; justify-content: center;
+          width: 0; overflow: hidden; color: var(--md-ed-primary);
+          transition: width 150ms ease;
+        }
+        .ed-chip.is-selected .ed-chip-ico { width: 13px; }
+        .ed-chip.is-dragging { opacity: 0.45; }
+        .ed-chip.drag-over { outline: 2px dashed var(--md-ed-primary); outline-offset: 1px; }
+        .checks { display: flex; flex-direction: column; gap: 3px; overflow-anchor: none; }
         .chk {
+          position: relative; overflow: hidden;
           display: flex; align-items: center; justify-content: space-between; gap: 10px;
           font-size: 12.5px; font-weight: 600; cursor: pointer;
-          padding: 10px 14px; border-radius: 6px;
+          padding: 8px 12px; border-radius: 6px;
           background: var(--md-ed-container); color: var(--md-ed-text);
         }
         .chk:first-child { border-top-left-radius: 22px; border-top-right-radius: 22px; }
         .chk:last-child { border-bottom-left-radius: 22px; border-bottom-right-radius: 22px; }
-        .chk input[type="checkbox"] { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
+        .chk input[type="checkbox"],
+        .sec-sw-wrap input[type="checkbox"] {
+          position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; pointer-events: none;
+        }
         .ed-sw-track {
           position: relative; width: 46px; height: 28px; border-radius: 9999px; flex-shrink: 0;
           background: var(--md-ed-container-high); border: 2px solid var(--md-ed-outline);
@@ -3585,12 +4414,45 @@ class ZimaOSCardEditor extends HTMLElement {
           transform: translateX(5px);
           transition: transform 320ms cubic-bezier(0.42, 1.67, 0.21, 0.90), width 250ms ease, height 250ms ease;
         }
-        .chk.is-checked .ed-sw-track { background: var(--md-ed-primary-filled); border-color: var(--md-ed-primary-filled); }
-        .chk.is-checked .ed-sw-thumb {
+        .chk.is-checked .ed-sw-track,
+        .sec-sw-wrap.is-checked .ed-sw-track { background: var(--md-ed-primary-filled); border-color: var(--md-ed-primary-filled); }
+        .chk.is-checked .ed-sw-thumb,
+        .sec-sw-wrap.is-checked .ed-sw-thumb {
           width: 20px; height: 20px; background: #ffffff;
           color: var(--md-ed-primary);
           transform: translateX(20px);
         }
+        .ed-sec-list { display: flex; flex-direction: column; gap: 3px; overflow-anchor: none; }
+        .sec-sort-row {
+          display: flex; align-items: center; gap: 8px;
+          padding: 6px 10px; border-radius: 6px;
+          background: var(--md-ed-container); color: var(--md-ed-text);
+          font-size: 12.5px; font-weight: 600;
+          transition: background-color 150ms ease, opacity 150ms ease;
+        }
+        .sec-sort-row.is-first { border-top-left-radius: 22px; border-top-right-radius: 22px; }
+        .sec-sort-row.is-last { border-bottom-left-radius: 22px; border-bottom-right-radius: 22px; }
+        .sec-sort-row.is-dragging { opacity: 0.45; }
+        .sec-sort-row.drag-over { outline: 2px dashed var(--md-ed-primary); outline-offset: -2px; background: var(--md-ed-container-high); }
+        .sec-drag-handle { display: inline-flex; align-items: center; color: var(--md-ed-muted); cursor: grab; flex-shrink: 0; }
+        .sec-drag-handle .ui-ico { width: 16px; height: 16px; }
+        .sec-sort-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .sec-sort-actions { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; }
+        .sec-move-btn {
+          width: 26px; height: 26px; border-radius: 9999px; border: 1px solid var(--md-ed-outline);
+          background: var(--md-ed-surface); color: var(--md-ed-text); font-size: 12px; font-weight: 800;
+          display: inline-flex; align-items: center; justify-content: center; cursor: pointer; padding: 0;
+          transition: background-color 150ms ease, border-color 150ms ease;
+        }
+        .sec-move-btn:hover:not(:disabled) { border-color: var(--md-ed-primary); background: var(--md-ed-container-high); }
+        .sec-move-btn:disabled { opacity: 0.3; cursor: default; }
+        .sec-sw-wrap { display: inline-flex; align-items: center; cursor: pointer; position: relative; overflow: hidden; }
+        .ed-mod-hint {
+          font-size: 11px; color: var(--md-ed-primary); font-weight: 700;
+          background: color-mix(in srgb, var(--md-ed-primary) 12%, var(--md-ed-surface));
+          padding: 8px 12px; border-radius: 12px; line-height: 1.35;
+        }
+        .ed-mod-hint.hidden { display: none; }
       </style>
       <div class="ed">
         <div class="ed-field">
@@ -3602,6 +4464,15 @@ class ZimaOSCardEditor extends HTMLElement {
           <select id="ed-dev">
             <option id="ed-opt-dev-auto" value="">Otomatis (ZimaOS Pertama)</option>
           </select>
+        </div>
+        <div class="ed-field">
+          <label id="ed-lbl-card-mode" for="ed-card-mode">Mode Card (Lengkap / Modular per Bagian)</label>
+          <select id="ed-card-mode">
+            ${Object.entries(CARD_MODES).map(([k, i18nKey]) => `<option id="ed-opt-cm-${_esc(k)}" value="${_esc(k)}">${_esc(_t("id", i18nKey))}</option>`).join("")}
+          </select>
+        </div>
+        <div id="ed-mod-hint" class="ed-mod-hint hidden">
+          Mode modular aktif: tambahkan beberapa card dengan mode berbeda lalu seret bebas (drag &amp; drop) pada Dashboard Home Assistant.
         </div>
         <div class="grid-2">
           <div class="ed-field">
@@ -3665,14 +4536,44 @@ class ZimaOSCardEditor extends HTMLElement {
           </div>
           <div class="ed-field">
             <label id="ed-lbl-max" for="ed-max">Maksimal Aplikasi</label>
-            <input id="ed-max" type="number" min="1" max="60" />
+            <input id="ed-max" type="number" min="1" max="80" />
           </div>
         </div>
-        <div class="ed-sec-lbl" id="ed-sec-opts">Opsi Tampilan & Animasi M3</div>
+        <div class="ed-sec-lbl" id="ed-lbl-hdr-chips">Chip Info Header</div>
+        <div class="ed-sec-sub" id="ed-sub-hdr-chips">Klik untuk pilih &amp; seret (drag &amp; drop) untuk mengatur urutan chip pada header</div>
+        <div class="ed-chip-grid" id="ed-header-chips">
+          ${HEADER_CHIP_DEFS.map(([k, i18nKey]) => `
+            <button type="button" class="ed-chip" id="hdr-chip-${k}" data-hdr-item="${k}" draggable="true">
+              <span class="ed-chip-ico" id="hdr-chip-ico-${k}"></span>
+              <span id="hdr-chip-lbl-${k}">${_esc(_t("id", i18nKey))}</span>
+            </button>
+          `).join("")}
+        </div>
+        <div class="ed-sec-lbl" id="ed-lbl-sec-order">Susunan &amp; Tampilkan Bagian Ringkasan</div>
+        <div class="ed-sec-sub" id="ed-sub-sec-order">Seret baris (drag &amp; drop) atau klik ↑ / ↓ untuk pindah posisi, lalu toggle tampil/sembunyi</div>
+        <div class="ed-sec-list" id="ed-section-list">
+          ${OVERVIEW_SECTIONS.map(([k, showKey, i18nKey]) => `
+            <div class="sec-sort-row" id="sec-row-${k}" data-sec-key="${k}" draggable="true">
+              <span class="sec-drag-handle" id="sec-drag-${k}" title="Seret untuk urutkan">${_uiIconSvg("drag")}</span>
+              <span class="sec-sort-label" id="chk-lbl-${showKey}">${_esc(_t("id", i18nKey))}</span>
+              <div class="sec-sort-actions">
+                <button type="button" class="sec-move-btn" id="sec-up-${k}" data-move-sec="${k}" data-dir="-1" title="Geser naik" aria-label="Geser naik">&#8593;</button>
+                <button type="button" class="sec-move-btn" id="sec-down-${k}" data-move-sec="${k}" data-dir="1" title="Geser turun" aria-label="Geser turun">&#8595;</button>
+                <label class="sec-sw-wrap" id="chk-row-${showKey}">
+                  <input id="chk-inp-${showKey}" type="checkbox" data-key="${showKey}" />
+                  <span class="ed-sw-track">
+                    <span class="ed-sw-thumb" id="chk-thumb-${showKey}"></span>
+                  </span>
+                </label>
+              </div>
+            </div>
+          `).join("")}
+        </div>
+        <div class="ed-sec-lbl" id="ed-sec-opts">Opsi Global, Header &amp; Animasi M3</div>
         <div class="checks">
-          ${toggleDefs.map(([k, lbl]) => `
+          ${_EDITOR_CHECKS.map(([k, i18nKey]) => `
             <label class="chk" id="chk-row-${k}">
-              <span id="chk-lbl-${k}">${lbl}</span>
+              <span id="chk-lbl-${k}">${_esc(_t("id", i18nKey))}</span>
               <input id="chk-inp-${k}" type="checkbox" data-key="${k}" />
               <span class="ed-sw-track">
                 <span class="ed-sw-thumb" id="chk-thumb-${k}"></span>
@@ -3684,57 +4585,76 @@ class ZimaOSCardEditor extends HTMLElement {
     `;
 
     const root = this.shadowRoot;
-    const titleEl = root.getElementById("ed-title");
-    titleEl.addEventListener("input", () => {
-      if (this._titleTimer) clearTimeout(this._titleTimer);
-      this._titleTimer = setTimeout(() => {
-        this._titleTimer = null;
-        if ((this._config.title || "") !== titleEl.value) {
-          this._emit({ ...this._config, title: titleEl.value });
+    root.addEventListener("pointerdown", () => this._captureScrollPositions());
+    for (const id of ["ed-title", "ed-max"]) {
+      const inp = root.getElementById(id);
+      if (inp) {
+        for (const evName of ["keydown", "keyup", "keypress"]) {
+          inp.addEventListener(evName, (e) => {
+            if (e.key !== "Escape" && typeof e.stopPropagation === "function") {
+              e.stopPropagation();
+            }
+          });
         }
-      }, 200);
-    });
-    titleEl.addEventListener("change", (e) => {
-      if (this._titleTimer) {
-        clearTimeout(this._titleTimer);
-        this._titleTimer = null;
       }
-      if ((this._config.title || "") !== e.target.value) {
-        this._emit({ ...this._config, title: e.target.value });
-      }
-    });
+    }
+
+    const titleEl = root.getElementById("ed-title");
+    const onTitleUpdate = (e) => {
+      this._emit({ ...this._config, title: e.target ? e.target.value : titleEl.value });
+    };
+    titleEl.addEventListener("input", onTitleUpdate);
+    titleEl.addEventListener("change", onTitleUpdate);
+
     root.getElementById("ed-dev").addEventListener("change", (e) => {
-      this._emit({ ...this._config, device_id: e.target.value });
+      this._emit({ ...this._config, device_id: e.target ? e.target.value : "" });
+    });
+    root.getElementById("ed-card-mode").addEventListener("change", (e) => {
+      this._emit({ ...this._config, card_mode: e.target ? e.target.value : "full" });
+      this._sync();
     });
     root.getElementById("ed-layout").addEventListener("change", (e) => {
-      this._emit({ ...this._config, layout: e.target.value });
+      this._emit({ ...this._config, layout: e.target ? e.target.value : "tabbed" });
     });
     root.getElementById("ed-tab").addEventListener("change", (e) => {
-      this._emit({ ...this._config, default_tab: e.target.value });
+      this._emit({ ...this._config, default_tab: e.target ? e.target.value : "overview" });
     });
     root.getElementById("ed-color-theme").addEventListener("change", (e) => {
-      this._emit({ ...this._config, color_theme: e.target.value });
+      this._emit({ ...this._config, color_theme: e.target ? e.target.value : "auto" });
       this._sync();
     });
     root.getElementById("ed-theme-mode").addEventListener("change", (e) => {
-      this._emit({ ...this._config, theme_mode: e.target.value });
+      this._emit({ ...this._config, theme_mode: e.target ? e.target.value : "auto" });
       this._sync();
     });
     root.getElementById("ed-net-style").addEventListener("change", (e) => {
-      this._emit({ ...this._config, network_style: e.target.value });
+      this._emit({ ...this._config, network_style: e.target ? e.target.value : "fiber" });
       this._sync();
     });
     root.getElementById("ed-net-speed").addEventListener("change", (e) => {
-      this._emit({ ...this._config, network_speed_mode: e.target.value });
+      this._emit({ ...this._config, network_speed_mode: e.target ? e.target.value : "realtime" });
       this._sync();
     });
     root.getElementById("ed-lang").addEventListener("change", (e) => {
-      this._emit({ ...this._config, language: e.target.value });
+      this._emit({ ...this._config, language: e.target ? e.target.value : "auto" });
       this._sync();
     });
-    root.getElementById("ed-max").addEventListener("change", (e) => {
-      this._emit({ ...this._config, max_apps: Math.max(1, Number(e.target.value || 12)) });
+
+    const maxEl = root.getElementById("ed-max");
+    maxEl.addEventListener("input", (e) => {
+      const raw = e.target ? e.target.value : maxEl.value;
+      if (raw === "" || raw === null || raw === undefined) return;
+      const n = Number(raw);
+      if (Number.isFinite(n)) {
+        this._emit({ ...this._config, max_apps: Math.max(1, n) });
+      }
     });
+    maxEl.addEventListener("change", (e) => {
+      const raw = e.target ? e.target.value : maxEl.value;
+      const n = Number(raw);
+      this._emit({ ...this._config, max_apps: Math.max(1, Number.isFinite(n) && raw !== "" ? n : 12) });
+    });
+
     root.querySelectorAll("input[type='checkbox']").forEach((el) => {
       el.addEventListener("change", (e) => {
         const key = e.target.dataset.key;
@@ -3742,6 +4662,82 @@ class ZimaOSCardEditor extends HTMLElement {
         this._sync();
       });
     });
+
+    for (const [k] of HEADER_CHIP_DEFS) {
+      const chipBtn = root.getElementById(`hdr-chip-${k}`);
+      if (!chipBtn) continue;
+      chipBtn.addEventListener("click", () => {
+        const cur = Array.isArray(this._config.header_items)
+          ? [...this._config.header_items]
+          : [...DEFAULT_HEADER_ITEMS];
+        const next = cur.includes(k) ? cur.filter((item) => item !== k) : [...cur, k];
+        this._emit({ ...this._config, header_items: next });
+        this._sync();
+      });
+      chipBtn.addEventListener("dragstart", (e) => {
+        this._dragHdr = k;
+        chipBtn.classList.add("is-dragging");
+        if (e.dataTransfer) {
+          e.dataTransfer.effectAllowed = "move";
+          e.dataTransfer.setData("text/plain", k);
+        }
+      });
+      chipBtn.addEventListener("dragover", (e) => {
+        if (!this._dragHdr || this._dragHdr === k) return;
+        if (typeof e.preventDefault === "function") e.preventDefault();
+        chipBtn.classList.add("drag-over");
+      });
+      chipBtn.addEventListener("dragleave", () => chipBtn.classList.remove("drag-over"));
+      chipBtn.addEventListener("drop", (e) => {
+        if (typeof e.preventDefault === "function") e.preventDefault();
+        chipBtn.classList.remove("drag-over");
+        const dragKey = this._dragHdr;
+        this._dragHdr = null;
+        this._reorderHeaderItem(dragKey, k);
+      });
+      chipBtn.addEventListener("dragend", () => {
+        this._dragHdr = null;
+        chipBtn.classList.remove("is-dragging");
+      });
+    }
+
+    for (const [k] of OVERVIEW_SECTIONS) {
+      const upBtn = root.getElementById(`sec-up-${k}`);
+      if (upBtn) upBtn.addEventListener("click", () => this._moveSection(k, -1));
+      const dnBtn = root.getElementById(`sec-down-${k}`);
+      if (dnBtn) dnBtn.addEventListener("click", () => this._moveSection(k, 1));
+      const row = root.getElementById(`sec-row-${k}`);
+      if (!row) continue;
+      row.addEventListener("dragstart", (e) => {
+        if (e.target && e.target.closest && e.target.closest("button, label, input")) {
+          if (typeof e.preventDefault === "function") e.preventDefault();
+          return;
+        }
+        this._dragSec = k;
+        row.classList.add("is-dragging");
+        if (e.dataTransfer) {
+          e.dataTransfer.effectAllowed = "move";
+          e.dataTransfer.setData("text/plain", k);
+        }
+      });
+      row.addEventListener("dragover", (e) => {
+        if (!this._dragSec || this._dragSec === k) return;
+        if (typeof e.preventDefault === "function") e.preventDefault();
+        row.classList.add("drag-over");
+      });
+      row.addEventListener("dragleave", () => row.classList.remove("drag-over"));
+      row.addEventListener("drop", (e) => {
+        if (typeof e.preventDefault === "function") e.preventDefault();
+        row.classList.remove("drag-over");
+        const dragKey = this._dragSec;
+        this._dragSec = null;
+        this._reorderSection(dragKey, k);
+      });
+      row.addEventListener("dragend", () => {
+        this._dragSec = null;
+        row.classList.remove("is-dragging");
+      });
+    }
   }
 
   _sync() {
@@ -3757,6 +4753,8 @@ class ZimaOSCardEditor extends HTMLElement {
       const lblMap = {
         "ed-lbl-title": _t(lang, "edTitle"),
         "ed-lbl-dev": _t(lang, "edDev"),
+        "ed-lbl-card-mode": _t(lang, "edCardMode"),
+        "ed-mod-hint": _t(lang, "edModHint"),
         "ed-lbl-layout": _t(lang, "edLayout"),
         "ed-lbl-tab": _t(lang, "edTab"),
         "ed-lbl-color-theme": _t(lang, "edColorTheme"),
@@ -3765,6 +4763,10 @@ class ZimaOSCardEditor extends HTMLElement {
         "ed-lbl-net-speed": _t(lang, "edNetSpeed"),
         "ed-lbl-lang": _t(lang, "edLang"),
         "ed-lbl-max": _t(lang, "edMaxApps"),
+        "ed-lbl-hdr-chips": _t(lang, "edHdrChipsTitle"),
+        "ed-sub-hdr-chips": _t(lang, "edHdrChipsSub"),
+        "ed-lbl-sec-order": _t(lang, "edSecOrderTitle"),
+        "ed-sub-sec-order": _t(lang, "edSecOrderSub"),
         "ed-sec-opts": _t(lang, "edOptionsHdr"),
         "ed-opt-tab-overview": _t(lang, "tabOverview"),
         "ed-opt-tab-apps": _t(lang, "tabApps"),
@@ -3776,16 +4778,30 @@ class ZimaOSCardEditor extends HTMLElement {
         "ed-opt-speed-constant": _t(lang, "optConstant"),
         "ed-opt-speed-off": _t(lang, "optStatic"),
         "ed-opt-lang-auto": _t(lang, "optAutoHa"),
-        "chk-lbl-animations": _t(lang, "tAnimations"),
-        "chk-lbl-show_resources": _t(lang, "tResources"),
-        "chk-lbl-show_network": _t(lang, "tNetwork"),
-        "chk-lbl-show_storage": _t(lang, "tStorage"),
-        "chk-lbl-show_apps": _t(lang, "tApps"),
-        "chk-lbl-compact": _t(lang, "tCompact"),
       };
+      for (const [modeKey, i18nKey] of Object.entries(CARD_MODES)) {
+        lblMap[`ed-opt-cm-${modeKey}`] = _t(lang, i18nKey);
+      }
+      for (const [hdrKey, i18nKey] of HEADER_CHIP_DEFS) {
+        lblMap[`hdr-chip-lbl-${hdrKey}`] = _t(lang, i18nKey);
+      }
+      for (const [, showKey, i18nKey] of OVERVIEW_SECTIONS) {
+        lblMap[`chk-lbl-${showKey}`] = _t(lang, i18nKey);
+      }
+      for (const [chkKey, i18nKey] of _EDITOR_CHECKS) {
+        lblMap[`chk-lbl-${chkKey}`] = _t(lang, i18nKey);
+      }
       for (const [id, txt] of Object.entries(lblMap)) {
         const node = root.getElementById(id);
         if (node && node.textContent !== txt) node.textContent = txt;
+      }
+      for (const [secKey] of OVERVIEW_SECTIONS) {
+        const upEl = root.getElementById(`sec-up-${secKey}`);
+        const dnEl = root.getElementById(`sec-down-${secKey}`);
+        const drEl = root.getElementById(`sec-drag-${secKey}`);
+        if (upEl) upEl.title = _t(lang, "moveUp");
+        if (dnEl) dnEl.title = _t(lang, "moveDown");
+        if (drEl) drEl.title = _t(lang, "dragToSort");
       }
     }
 
@@ -3810,6 +4826,14 @@ class ZimaOSCardEditor extends HTMLElement {
       const nextDev = c.device_id || "";
       if (active !== devEl && devEl.value !== nextDev) devEl.value = nextDev;
     }
+
+    const cardModeEl = root.getElementById("ed-card-mode");
+    const nextCardMode = CARD_MODES[c.card_mode] ? c.card_mode : "full";
+    if (cardModeEl && active !== cardModeEl && cardModeEl.value !== nextCardMode) {
+      cardModeEl.value = nextCardMode;
+    }
+    const modHintEl = root.getElementById("ed-mod-hint");
+    if (modHintEl) modHintEl.classList.toggle("hidden", nextCardMode === "full");
 
     const langEl = root.getElementById("ed-lang");
     if (langEl && active !== langEl) {
@@ -3864,10 +4888,61 @@ class ZimaOSCardEditor extends HTMLElement {
     }
 
     const checkSvg = '<svg width="12" height="12" viewBox="0 0 24 24"><path d="M9.55 17.65 4.9 13l1.4-1.4 3.25 3.25 7.45-7.45 1.4 1.4-8.85 8.85Z" fill="currentColor"/></svg>';
-    for (const k of ["animations", "show_resources", "show_network", "show_storage", "show_apps", "compact"]) {
+    const hdrList = Array.isArray(c.header_items) ? c.header_items : DEFAULT_HEADER_ITEMS;
+    const activeItems = new Set(hdrList);
+    HEADER_CHIP_DEFS.forEach(([k], defIdx) => {
+      const selected = activeItems.has(k);
+      const chipBtn = root.getElementById(`hdr-chip-${k}`);
+      if (chipBtn) {
+        chipBtn.classList.toggle("is-selected", selected);
+        const ordStr = String(selected ? hdrList.indexOf(k) : (99 + defIdx));
+        if (chipBtn.style && chipBtn.style.order !== ordStr) {
+          chipBtn.style.order = ordStr;
+          if (typeof chipBtn.style.setProperty === "function") chipBtn.style.setProperty("order", ordStr);
+        }
+      }
+      const chipIco = root.getElementById(`hdr-chip-ico-${k}`);
+      if (chipIco && chipIco.innerHTML !== (selected ? checkSvg : "")) {
+        chipIco.innerHTML = selected ? checkSvg : "";
+      }
+    });
+
+    const secOrder = Array.isArray(c.section_order) && c.section_order.length
+      ? c.section_order
+      : DEFAULT_SECTION_ORDER;
+    secOrder.forEach((secKey, idx) => {
+      const row = root.getElementById(`sec-row-${secKey}`);
+      const ordStr = String(idx);
+      if (row) {
+        row.classList.toggle("is-first", idx === 0);
+        row.classList.toggle("is-last", idx === secOrder.length - 1);
+        if (row.style && row.style.order !== ordStr) {
+          row.style.order = ordStr;
+          if (typeof row.style.setProperty === "function") row.style.setProperty("order", ordStr);
+        }
+      }
+      const upBtn = root.getElementById(`sec-up-${secKey}`);
+      const dnBtn = root.getElementById(`sec-down-${secKey}`);
+      const upDis = idx === 0;
+      const dnDis = idx === secOrder.length - 1;
+      if (upBtn && active === upBtn && upDis && dnBtn && !dnDis && typeof dnBtn.focus === "function") {
+        dnBtn.focus({ preventScroll: true });
+      }
+      if (dnBtn && active === dnBtn && dnDis && upBtn && !upDis && typeof upBtn.focus === "function") {
+        upBtn.focus({ preventScroll: true });
+      }
+      if (upBtn && upBtn.disabled !== upDis) upBtn.disabled = upDis;
+      if (dnBtn && dnBtn.disabled !== dnDis) dnBtn.disabled = dnDis;
+    });
+
+    const allToggleKeys = [
+      ..._EDITOR_CHECKS.map(([k]) => k),
+      ...OVERVIEW_SECTIONS.map(([, showKey]) => showKey),
+    ];
+    for (const k of allToggleKeys) {
       const checked = k === "compact" ? Boolean(c[k]) : (c[k] !== false);
       const inp = root.getElementById(`chk-inp-${k}`);
-      if (inp) inp.checked = checked;
+      if (inp && inp.checked !== checked) inp.checked = checked;
       const row = root.getElementById(`chk-row-${k}`);
       if (row) row.classList.toggle("is-checked", checked);
       const thumb = root.getElementById(`chk-thumb-${k}`);

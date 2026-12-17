@@ -2,6 +2,25 @@
 
 Semua perubahan penting pada integrasi **ZimaOS** dan custom card **ZimaOS Command Center** didokumentasikan di berkas ini.
 
+## v2.4.0 — Card Modular, Drag & Drop Tata Letak, Kustomisasi Chip Header, Klik Riwayat & Stabilitas Editor
+
+### Pembaruan Utama (`v2.4.0`)
+
+#### Mode Card Modular & Tata Letak Bebas (`zimaos-card.js`)
+- **Mode Card Modular (`card_mode`):** Menambahkan pemilih **Mode Card (Lengkap / Modular per Bagian)** di Visual Editor (`#ed-card-mode`) & konfigurasi YAML (`full`, `header`, `resources`, `network`, `bays`, `stats`, `apps`, `storage`, `system`), lengkap dengan `getCardSize()` dan `getGridOptions()` adaptif agar setiap bagian bisa dipasang terpisah dan diseret bebas (*drag & drop*) pada Grid/Sections Dashboard Home Assistant.
+- **Drag & Drop Urutan Bagian & Chip Header (`section_order` & `header_items`):** Menambahkan daftar **Susunan & Tampilkan Bagian Ringkasan** dengan *HTML5 drag & drop*, tombol geser `↑` / `↓`, serta sakelar tampil/sembunyi per bagian (`show_resources`, `show_network`, `show_storage`, `show_stats`).
+- **14 Pilihan Chip Info Header Interaktif:** Menambahkan pemilih & pengurutan *drag & drop* untuk 14 chip real-time di banner header (`model`, `version`, `uptime`, `ip`, `cpu`, `cpu_temp`, `cpu_power`, `memory`, `storage`, `traffic`, `apps`, `disk_temp`, `arch`, `kernel`), serta kontrol elemen global (`show_header`, `show_header_status`, `show_header_icon`, `show_apps`, `show_storage_tab`, `show_system`).
+
+#### Klik Kartu → Grafik Riwayat Home Assistant & Salin Cepat (`hass-more-info`)
+- **Dialog Riwayat Native dari Seluruh Metrik:** Menambahkan aksi ketuk `hass-more-info` pada pill **Online/Offline**, chip header, gauge **CPU/Memori/Storage**, kartu **Download/Upload**, badge **S.M.A.R.T.**, tile **Stat** (saat mode modular atau tab target disembunyikan), bar **Volume/RAID/Disk** di tab Storage, serta baris **Host/GPU/UPS/VM** dan tombol **Riwayat** pada detail aplikasi Docker.
+- **Salin Cepat ke Clipboard:** Chip **IP / Host**, **Kernel**, serta baris **Hostname** di tab Sistem dapat diklik untuk langsung menyalin nilainya ke clipboard dengan notifikasi toast.
+
+#### Stabilitas Anti-Scroll-Jump pada Visual Card Editor
+- **Preservasi Scroll & Fokus Lintas Shadow DOM:** Menambahkan `overflow-anchor: none`, posisi input checkbox terkurung presisi (`position: relative; overflow: hidden;` pada `.chk` & `.sec-sw-wrap` dengan input `inset: 0`), pembaruan `setConfig()` diferensial agar DOM preview bagian lain tidak dibangun ulang saat toggle diklik, serta penyimpanan & pemulihan `scrollTop` kontainer dialog HA (`wheel`/`touchmove` otomatis membatalkan lock) dan pemindahan fokus `{ preventScroll: true }` pada tombol ujung urutan.
+
+#### Dokumentasi, Versi & Contoh Dashboard
+- **Sinkronisasi Versi & Contoh Modular:** Memperbarui versi integrasi & card asset cache-busting ke `2.4.0` ([`const.py`](custom_components/zimaos/const.py), [`manifest.json`](custom_components/zimaos/manifest.json)), menambahkan view dashboard modular di [`examples/dashboard.yaml`](examples/dashboard.yaml), serta memperbarui [`README.md`](README.md).
+
 ## v2.3.0 — CPU Power (RAPL), Native Updates, Wake-on-LAN, Card i18n/More-Info & HACS CI
 
 ### Pembaruan Utama (`v2.3.0`)
