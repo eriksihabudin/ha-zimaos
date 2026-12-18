@@ -5,7 +5,7 @@
 # ZimaOS untuk Home Assistant
 
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg?style=for-the-badge)](https://github.com/hacs/integration)
-[![Version](https://img.shields.io/badge/Version-2.5.3-2ea44f.svg?style=for-the-badge)](https://github.com/eriksihabudin/ha-zimaos)
+[![Version](https://img.shields.io/badge/Version-2.5.4-2ea44f.svg?style=for-the-badge)](https://github.com/eriksihabudin/ha-zimaos)
 [![CI & HACS Validation](https://github.com/eriksihabudin/ha-zimaos/actions/workflows/ci.yml/badge.svg?style=for-the-badge)](https://github.com/eriksihabudin/ha-zimaos/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=for-the-badge)](LICENSE)
 
@@ -39,7 +39,7 @@ Integrasi **100% lokal** (*local polling*) untuk NAS **ZimaOS** (ZimaCube, ZimaB
 
 ---
 
-## 🧩 Struktur & Kategori Entitas Home Assistant (`v2.5.3`)
+## 🧩 Struktur & Kategori Entitas Home Assistant (`v2.5.4`)
 
 Entitas yang opsional (seperti suhu CPU jika hardware tidak melaporkannya, daya CPU RAPL, GPU, UPS, RAID, ZVM Virtual Machine, atau SMB) **hanya dibuat otomatis bila endpoint/hardware tersedia** agar dashboard bersih tanpa entitas `Unknown`. Bila aplikasi Docker atau disk dihapus dari ZimaOS, entitas terkait otomatis berubah menjadi `Unavailable`.
 
@@ -53,7 +53,7 @@ Entitas yang opsional (seperti suhu CPU jika hardware tidak melaporkannya, daya 
 - **Komputasi:** `CPU: Usage` (`%`), `CPU: Temperature` (`°C`, bila tersedia), `CPU: Power` (`W`, dihitung dari counter energi Intel RAPL & siap dipakai Energy Dashboard bila tersedia), `Memory: Usage` (`%`, dengan atribut `used_gb`, `total_gb`, `available_gb`), `GPU: Usage` (`%`, bila tersedia).
 - **Storage & Drive:** `Storage: Usage` (`%`), `Storage: Free Space` (`GB`), `Disk: Max Temperature` (`°C`, bila tersedia), `Volume: <Nama Volume>` (`%`), `Disk: <Nama Disk>` (status kesehatan & suhu), `RAID: <Array>` (`state` & progres sinkronisasi).
 - **Kesehatan & Status:** `System: Online` (`binary_sensor`), `Storage: Problem` (`binary_sensor`), `RAID: Problem` (`binary_sensor`, bila ada RAID), `UPS: Power` & `UPS: Battery` (bila UPS terhubung).
-- **Jaringan:** `Network: Download` (`Mbit/s`) & `Network: Upload` (`Mbit/s`) dihitung dari delta counter interface fisik.
+- **Jaringan:** `Network: Download` (`Mb/s`) & `Network: Upload` (`Mb/s`) dihitung dari delta counter interface fisik.
 - **Aplikasi & VM:** `Apps: Running`, `Apps: Updates Available`, `VMs: Running` (bila ZVM aktif).
 
 ### 🩺 Diagnostic
@@ -86,9 +86,9 @@ Integrasi ini otomatis mendaftarkan Lovelace Custom Card interaktif & **Visual E
 ### Cara Memasang Card
 1. Setelah install/update dan restart Home Assistant, lakukan **Hard Refresh (`Ctrl+Shift+R`)** pada browser atau bersihkan cache Companion App.
 2. Buka Dashboard → **Edit Dashboard** → **+ Add Card** → cari **`ZimaOS Command Center Card`**.
-3. *(Khusus mode Dashboard YAML manual strict)*: tambahkan resource `/zimaos/zimaos-card.js?v=2.5.3` dengan tipe `module`.
+3. *(Khusus mode Dashboard YAML manual strict)*: tambahkan resource `/zimaos/zimaos-card.js?v=2.5.4` dengan tipe `module`.
 
-### Fitur Utama Card (`v2.5.3` — Satuan Traffic `Mb/s` Default, `speed_unit` & Header `Peak` Anti-Terpotong)
+### Fitur Utama Card (`v2.5.4` — Satuan Traffic `Mb/s` Native Sensor & Card + Header `Peak`)
 - **Satuan Kecepatan Jaringan `Mb/s` & Pemilih `speed_unit` (`mbps`, `MBps`, `mbit`, `auto`):** Card menampilkan traffic **Download / Upload** dan chip header/resource dalam satuan `Mb/s` secara default *(atau konversi otomatis ke `MB/s` megabyte/detik, `Mbit/s` standar SI HA, atau `Auto Kb/s–Mb/s`)* — sekaligus menormalisasi unit entitas HA apa pun (`B/s`, `KB/s`, `MB/s`, `kbps`, `Mbps`) lewat `_toMbps()` dan menjaga label **Peak** tetap utuh tanpa terpotong elipsis `...` di kolom sempit.
 - **Geometri Hero Header Presisi (`ha-ruijie` Parity):** Banner header mengadopsi proporsi ramping M3 Expressive (`15px` padding luar card, radius banner `24px`, `15px 16px` padding banner, judul `20px`, chip `10.5px`, dan emblem cookie `54px`) agar ringkas dan selaras di grid/column Dashboard Home Assistant.
 - **Telemetry Suhu (`°C`) & Daya (`W`) Terpadu di Kotak Gauge CPU (`cpu_items`):** Informasi jumlah core, suhu CPU (`°C`, lengkap dengan indikator warna `warn`/`bad`), konsumsi daya CPU (`W`), serta frekuensi opsional (`freq`) kini menyatu langsung di dalam kotak **Gauge CPU** lengkap dengan aksi klik `hass-more-info` per metrik — sementara chip default di bawah *Sumber Daya NAS* menjadi bersih tanpa duplikasi (`disk_temp`, `gpu`, `ups`, `vms`).
@@ -99,7 +99,7 @@ Integrasi ini otomatis mendaftarkan Lovelace Custom Card interaktif & **Visual E
 - **Visual Card Editor M3 Anti-Scroll-Jump:** Editor konfigurasi mempertahankan posisi scroll kontainer dialog lintas Shadow DOM saat Anda mengklik sakelar atau mengubah urutan bagian, tanpa membangun ulang preview card untuk seksi yang tidak berubah.
 - **Dukungan Multi-Bahasa (`Indonesia` & `English` Otomatis):** Mengikuti pengaturan bahasa Home Assistant (`hass.language`) secara otomatis atau dapat dipilih lewat opsi **`language`** di Visual Editor.
 - **Harmoni Tema Home Assistant & 7 Preset Warna:** Memakai hierarki netral *Surface Container* M3 (`surface-container-lowest` hingga `highest`) dengan satu keluarga aksen tonal senada agar menyatu alami di Dark Mode maupun Light Mode Home Assistant — lengkap dengan 7 pilihan **Tema Warna** (`Auto HA`, `ZimaOS Blue`, `Teal Ocean`, `Violet Indigo`, `Warm Amber`, `Rose Coral`, `Monochrome Slate`) serta **Mode Tema** (`Otomatis`, `Gelap`, `Terang`) dan token status semantik (`Success`, `Warning`, `Error`) berkontras tinggi.
-- **6 Gaya Network Flow Bridge & Animasi Real-Time:** Pemilih visual `network_style` (**Fiber-Optic**, **Ethernet**, **Spectrum**, **Rail + Pill**, **Wavy M3**, atau **Sembunyikan**) serta `network_speed_mode` (**Realtime** menyesuaikan kecepatan Download/Upload Mbit/s tanpa stutter lewat `playbackRate`, **Konstan**, atau **Statis**) lengkap dengan grafik sparkline.
+- **6 Gaya Network Flow Bridge & Animasi Real-Time:** Pemilih visual `network_style` (**Fiber-Optic**, **Ethernet**, **Spectrum**, **Rail + Pill**, **Wavy M3**, atau **Sembunyikan**) serta `network_speed_mode` (**Realtime** menyesuaikan kecepatan Download/Upload Mb/s tanpa stutter lewat `playbackRate`, **Konstan**, atau **Statis**) lengkap dengan grafik sparkline.
 - **Editorial Hero Banner & M3 Navigation Bar:** Kartu hero bertingkat dengan status *eyebrow pill*, emblem NAS *12-lobed scalloped cookie*, banner update *soft-burst*, serta bilah **Material 3 Navigation Bar** dengan indikator pill memantul (*spring physics*).
 - **Asymmetric Compute Bento & Wavy Progress Indicators:** Tata letak bento asimetris menampilkan **Wavy Circular Progress Ring** pada CPU serta **Wavy & Flat Linear Progress** berjeda dengan *stop dot* pada Memori & Storage.
 - **Shape-Shifting Drive Bays:** Visual slot drive NAS dengan *Shape Library* M3 (`clover4`, `squircle`) yang bermorfosis menjadi `cookie12` saat dipilih untuk membuka **Drive Inspector** (kapasitas, tipe interface, suhu, jam nyala & SSD wear).

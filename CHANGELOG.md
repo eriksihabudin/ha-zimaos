@@ -2,6 +2,16 @@
 
 Semua perubahan penting pada integrasi **ZimaOS** dan custom card **ZimaOS Command Center** didokumentasikan di berkas ini.
 
+## v2.5.4 — Satuan `Mb/s` Native pada Entitas Network: Download & Upload Home Assistant
+
+### Pembaruan Utama (`v2.5.4`)
+
+#### Konsistensi Satuan `Mb/s` di Dialog Detail & Grafik Home Assistant (`sensor.py`)
+- **Native Unit `Mb/s` pada Entitas Jaringan:** Mengubah `Network: Download` (`ZimaOSNetDownloadSensor`) dan `Network: Upload` (`ZimaOSNetUploadSensor`) agar langsung menggunakan `_attr_native_unit_of_measurement = "Mb/s"`, `_attr_state_class = SensorStateClass.MEASUREMENT`, dan `_attr_suggested_display_precision = 2` (tanpa `_attr_device_class = SensorDeviceClass.DATA_RATE` yang memaksa label `"Mbit/s"`). Kini dialog **More-Info**, grafik riwayat, serta statistik MIN / MAX / AVERAGE di Home Assistant tampil seragam dalam **`Mb/s`** sama dengan tampilan Custom Card.
+
+#### Dokumentasi, Versi & Uji Entitas (`2.5.4`)
+- **Sinkronisasi Metadata, Docs & Tests:** Memperbarui versi integrasi & card asset ke `2.5.4` ([`const.py`](custom_components/zimaos/const.py), [`manifest.json`](custom_components/zimaos/manifest.json), [`zimaos-card.js`](custom_components/zimaos/frontend/zimaos-card.js), [`README.md`](README.md)), serta menambahkan asersi unit `"Mb/s"` di [`tests/test_entities.py`](tests/test_entities.py) dan [`tests/test_card_js.mjs`](tests/test_card_js.mjs).
+
 ## v2.5.3 — Satuan Kecepatan `Mb/s` Default, Opsi `speed_unit` & Perbaikan Teks `Peak` Download/Upload
 
 ### Pembaruan Utama (`v2.5.3`)

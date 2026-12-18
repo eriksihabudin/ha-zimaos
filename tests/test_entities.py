@@ -51,6 +51,8 @@ class TestZimaOSEntitiesAndFlow(unittest.IsolatedAsyncioTestCase):
         await switch.async_setup_entry(hass, entry, lambda items: switches.extend(items))
         await button.async_setup_entry(hass, entry, lambda items: buttons.extend(items))
 
+        from homeassistant.components.sensor import SensorStateClass
+
         by_uid = {e._attr_unique_id: e for e in (*sensors, *bins, *switches, *buttons)}
         self.assertIn("zima_e1_cpu_usage", by_uid)
         self.assertIn("zima_e1_cpu_temperature", by_uid)
@@ -62,6 +64,13 @@ class TestZimaOSEntitiesAndFlow(unittest.IsolatedAsyncioTestCase):
         self.assertIn("zima_e1_app_immich", by_uid)
         self.assertIn("zima_e1_usb_auto_mount", by_uid)
         self.assertIn("zima_e1_shutdown_button", by_uid)
+
+        for net_uid in ("zima_e1_net_download", "zima_e1_net_upload"):
+            net_ent = by_uid[net_uid]
+            self.assertEqual(net_ent._attr_native_unit_of_measurement, "Mb/s")
+            self.assertIsNone(getattr(net_ent, "_attr_device_class", None))
+            self.assertEqual(net_ent._attr_state_class, SensorStateClass.MEASUREMENT)
+            self.assertEqual(net_ent._attr_suggested_display_precision, 2)
 
         # Verify dynamic discovery of newly installed app on refresh
         client.apps_extra.append(

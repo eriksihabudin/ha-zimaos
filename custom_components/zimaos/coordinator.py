@@ -337,7 +337,7 @@ def compute_network_rates(
     prev_counters: dict[str, tuple[float, int, int]] | None,
     now_ts: float,
 ) -> tuple[float, float, float, float, dict[str, tuple[float, int, int]], list[dict[str, Any]]]:
-    """Compute live RX/TX rates in Mbit/s across physical network interfaces."""
+    """Compute live RX/TX rates in Mb/s across physical network interfaces."""
     prev = prev_counters or {}
     parsed: list[dict[str, Any]] = []
     for item in net_list:

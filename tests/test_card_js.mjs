@@ -1203,6 +1203,16 @@ normCard.hass = {
 };
 assert.ok(nsr.getElementById("sec-network").innerHTML.includes("80.00"));
 assert.ok(nsr.getElementById("sec-network").innerHTML.includes("0.50"));
+normCard.hass = {
+  ...v24Hass,
+  states: {
+    ...v24Hass.states,
+    "sensor.z_down": { entity_id: "sensor.z_down", state: "25.5", last_updated: "n2", attributes: { entity_role: "net_download", unit_of_measurement: "Mb/s", interfaces: ["enp2s0"] } },
+    "sensor.z_up": { entity_id: "sensor.z_up", state: "12.0", last_updated: "n2", attributes: { entity_role: "net_upload", unit_of_measurement: "Mb/s", interfaces: ["enp2s0"] } },
+  },
+};
+assert.ok(nsr.getElementById("sec-network").innerHTML.includes("25.50"));
+assert.ok(nsr.getElementById("sec-network").innerHTML.includes("Mb/s"));
 
 // Visual Editor #ed-speed-unit ID & EN labels + change event
 const suEd = ZimaOSCard.getConfigElement();
