@@ -1,5 +1,5 @@
 /**
- * ZimaOS Command Center Card & Visual Editor (v2.5.2)
+ * ZimaOS Command Center Card & Visual Editor (v2.5.3)
  * Complete Material Design 3 Expressive (m3.material.io) &
  * Material Web (material-components/material-web) ground-up architecture:
  * - Authentic M3 Neutral Surface Container hierarchy & Expressive color roles
@@ -15,7 +15,7 @@
 const DOMAIN = "zimaos";
 const CARD_TAG = "zimaos-card";
 const EDITOR_TAG = "zimaos-card-editor";
-const CARD_VERSION = "2.5.2";
+const CARD_VERSION = "2.5.3";
 
 const CARD_MODES = {
   full: "cmFull",
@@ -118,6 +118,7 @@ const DEFAULT_CONFIG = {
   theme_mode: "auto",
   network_style: "fiber",
   network_speed_mode: "realtime",
+  speed_unit: "mbps",
   language: "auto",
   layout: "tabbed",
   default_tab: "overview",
@@ -166,6 +167,13 @@ const NETWORK_SPEED_MODES = {
   off: "Statis",
 };
 
+const SPEED_UNITS = {
+  mbps: "suMbps",
+  MBps: "suMBps",
+  mbit: "suMbit",
+  auto: "suAuto",
+};
+
 function _dedupList(rawVal, validSet, fallback) {
   if (!Array.isArray(rawVal)) return [...fallback];
   const out = [];
@@ -185,6 +193,7 @@ function _normalizeConfig(rawCfg) {
   if (!["auto", "dark", "light"].includes(cfg.theme_mode)) cfg.theme_mode = "auto";
   if (!NETWORK_STYLES[cfg.network_style]) cfg.network_style = "fiber";
   if (!NETWORK_SPEED_MODES[cfg.network_speed_mode]) cfg.network_speed_mode = "realtime";
+  if (!SPEED_UNITS[cfg.speed_unit]) cfg.speed_unit = "mbps";
   if (!["auto", "id", "en"].includes(cfg.language)) cfg.language = "auto";
   cfg.layout = cfg.layout === "stacked" ? "stacked" : "tabbed";
   if (!["overview", "apps", "storage", "system"].includes(cfg.default_tab)) cfg.default_tab = "overview";
@@ -241,7 +250,7 @@ const I18N = {
     netTitle: "Traffic Jaringan Live",
     netLabel: "Jaringan",
     idle: "Idle",
-    peak: "Maks",
+    peak: "Peak",
     download: "Download",
     upload: "Upload",
     baysTitle: "Slot Drive NAS",
@@ -382,6 +391,11 @@ const I18N = {
     edThemeMode: "Mode Tema",
     edNetStyle: "Gaya Jaringan",
     edNetSpeed: "Animasi Trafik",
+    edSpeedUnit: "Satuan Kecepatan",
+    suMbps: "Mb/s (Megabit/s)",
+    suMBps: "MB/s (Megabyte/s)",
+    suMbit: "Mbit/s (Standar HA)",
+    suAuto: "Auto (Kb/s – Mb/s)",
     edLang: "Bahasa",
     edMaxApps: "Maksimal Aplikasi",
     edHdrChipsTitle: "Chip Info Header",
@@ -578,6 +592,11 @@ const I18N = {
     edThemeMode: "Theme Mode",
     edNetStyle: "Network Style",
     edNetSpeed: "Traffic Motion",
+    edSpeedUnit: "Speed Unit",
+    suMbps: "Mb/s (Megabit/s)",
+    suMBps: "MB/s (Megabyte/s)",
+    suMbit: "Mbit/s (HA Standard)",
+    suAuto: "Auto (Kb/s – Mb/s)",
     edLang: "Language",
     edMaxApps: "Max Apps Shown",
     edHdrChipsTitle: "Header Info Chips",
@@ -919,6 +938,59 @@ function _fmtGbPair(usedVal, totalVal) {
     return `${u >= 100 ? u.toFixed(0) : u.toFixed(1)}/${t >= 100 ? t.toFixed(0) : t.toFixed(1)} GB`;
   }
   return `${_fmtGb(u)}/${_fmtGb(t)}`;
+}
+
+function _toMbps(entityObj) {
+  if (!entityObj) return null;
+  const val = _num(entityObj.state, null);
+  if (val === null) return null;
+  const rawUnit = String((entityObj.attributes && entityObj.attributes.unit_of_measurement) || "").trim();
+  const unitLow = rawUnit.toLowerCase();
+  if (rawUnit === "MB/s" || rawUnit === "MBps" || rawUnit === "MiB/s") return val * 8;
+  if (rawUnit === "kB/s" || rawUnit === "KB/s" || rawUnit === "KBps" || rawUnit === "KiB/s") return (val * 8) / 1000;
+  if (rawUnit === "GB/s" || rawUnit === "GiB/s") return val * 8000;
+  if (rawUnit === "B/s") return (val * 8) / 1e6;
+  if (unitLow === "kbit/s" || unitLow === "kbps" || unitLow === "kb/s") return val / 1000;
+  if (unitLow === "bit/s" || unitLow === "bps") return val / 1e6;
+  if (unitLow === "gbit/s" || unitLow === "gbps" || unitLow === "gb/s") return val * 1000;
+  return val;
+}
+
+function _formatTrafficRate(mbpsVal, unitMode = "mbps", decimals = 2) {
+  const mode = SPEED_UNITS[unitMode] ? unitMode : "mbps";
+  const safe = mbpsVal !== null && Number.isFinite(mbpsVal) ? Math.max(0, mbpsVal) : null;
+  if (safe === null) {
+    const unitText = mode === "MBps" ? "MB/s" : (mode === "mbit" ? "Mbit/s" : "Mb/s");
+    return { valueText: "--", unitText, compactText: `-- ${unitText}` };
+  }
+  if (mode === "MBps") {
+    const mb = safe / 8;
+    const valueText = mb.toFixed(decimals);
+    const comp = mb >= 10 ? mb.toFixed(1) : mb.toFixed(2);
+    return { valueText, unitText: "MB/s", compactText: `${comp} MB/s` };
+  }
+  if (mode === "auto" && safe > 0 && safe < 1) {
+    const kbps = safe * 1000;
+    const valueText = kbps >= 100 ? kbps.toFixed(0) : kbps.toFixed(1);
+    return { valueText, unitText: "Kb/s", compactText: `${valueText} Kb/s` };
+  }
+  const unitText = mode === "mbit" ? "Mbit/s" : "Mb/s";
+  const valueText = safe.toFixed(decimals);
+  const comp = safe >= 10 ? safe.toFixed(0) : safe.toFixed(1);
+  return { valueText, unitText, compactText: `${comp} ${unitText}` };
+}
+
+function _formatPeakRate(peakMbps, unitMode = "mbps") {
+  const mode = SPEED_UNITS[unitMode] ? unitMode : "mbps";
+  const safe = Number.isFinite(peakMbps) ? Math.max(0, peakMbps) : 0;
+  if (mode === "MBps") {
+    const mb = safe / 8;
+    return mb >= 100 ? mb.toFixed(0) : mb.toFixed(1);
+  }
+  if (mode === "auto" && safe > 0 && safe < 1) {
+    return `${Math.round(safe * 1000)} Kb/s`;
+  }
+  return safe >= 100 ? safe.toFixed(0) : safe.toFixed(1);
 }
 
 /* --------------------------------------------------------------------------
@@ -2039,7 +2111,7 @@ const CARD_CSS = `
 
   .traffic-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .flow-card {
-    border-radius: 20px; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; overflow: hidden;
+    border-radius: 20px; padding: 11px 12px; display: flex; flex-direction: column; gap: 4px; overflow: hidden; min-width: 0;
   }
   .flow-card.down,
   .flow-card.up {
@@ -2048,11 +2120,12 @@ const CARD_CSS = `
   }
   .flow-card.down .flow-lbl .ui-ico { color: var(--md-sys-color-primary); }
   .flow-card.up .flow-lbl .ui-ico { color: var(--md-sys-color-tertiary); }
-  .flow-head { display: flex; align-items: baseline; justify-content: space-between; gap: 4px; white-space: nowrap; }
-  .flow-lbl { font-size: 11px; font-weight: 700; color: var(--md-sys-color-on-surface-variant); display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; }
-  .flow-peak { font-size: 10px; font-weight: 700; color: var(--md-sys-color-on-surface-variant); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .flow-val { font-size: 22px; font-weight: 800; line-height: 1.1; letter-spacing: -0.025em; color: var(--md-sys-color-on-surface); }
-  .flow-unit { font-size: 11.5px; font-weight: 700; color: var(--md-sys-color-on-surface-variant); margin-left: 4px; }
+  .flow-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 2px 6px; min-width: 0; }
+  .flow-lbl { font-size: 11px; font-weight: 700; line-height: 1.2; color: var(--md-sys-color-on-surface-variant); display: inline-flex; align-items: center; gap: 3px; flex-shrink: 0; }
+  .flow-lbl .ui-ico { width: 13px; height: 13px; vertical-align: 0; }
+  .flow-peak { font-size: 10px; font-weight: 700; line-height: 1.2; color: var(--md-sys-color-on-surface-variant); opacity: 0.86; white-space: nowrap; flex-shrink: 0; }
+  .flow-val { display: flex; align-items: baseline; flex-wrap: nowrap; gap: 4px; white-space: nowrap; font-size: 21px; font-weight: 800; line-height: 1.1; letter-spacing: -0.025em; color: var(--md-sys-color-on-surface); }
+  .flow-unit { font-size: 11px; font-weight: 700; color: var(--md-sys-color-on-surface-variant); }
   .spark { width: 100%; height: 38px; display: block; margin-top: 2px; }
 
   /* ------------------------------------------------------------------
@@ -2380,6 +2453,15 @@ const CARD_CSS = `
 
   .empty-msg { font-size: 12px; color: var(--md-sys-color-on-surface-variant); padding: 16px; text-align: center; background: var(--md-sys-color-surface-container); border-radius: 24px; }
 
+  @container zmcard (max-width: 395px) {
+    .flow-card { padding: 10px 10px; }
+    .flow-val { font-size: 18px; }
+    .flow-unit { font-size: 10px; }
+  }
+  @container zmcard (max-width: 315px) {
+    .bento-compute { grid-template-columns: 1fr; }
+    .traffic-grid { grid-template-columns: 1fr; }
+  }
   @media (max-width: 500px) {
     .bento-compute { grid-template-columns: 1fr; }
     .traffic-grid { grid-template-columns: 1fr; }
@@ -2401,6 +2483,7 @@ class ZimaOSCard extends HTMLElement {
     this._peakDown = 0;
     this._peakUp = 0;
     this._lastFlowStamp = "";
+    this._hadPreviewTraffic = false;
     this._selectedBayId = null;
     this._appFilter = "all";
     this._appSearch = "";
@@ -3013,8 +3096,9 @@ class ZimaOSCard extends HTMLElement {
     const gpuPct = data.gpuUsage ? _num(data.gpuUsage.state) : null;
     const upsBat = data.upsBattery ? _num(data.upsBattery.state) : null;
     const vmsRun = data.vmsRunning ? _num(data.vmsRunning.state) : null;
-    const downVal = data.netDownload ? _num(data.netDownload.state, 0) : null;
-    const upVal = data.netUpload ? _num(data.netUpload.state, 0) : null;
+    const downVal = _toMbps(data.netDownload);
+    const upVal = _toMbps(data.netUpload);
+    const speedUnit = SPEED_UNITS[this._config.speed_unit] ? this._config.speed_unit : "mbps";
     const appsAttrs = (data.appsRunning && data.appsRunning.attributes) || {};
     const appsRunVal = data.appsRunning ? _num(data.appsRunning.state, null) : null;
     const totalApps = _num(appsAttrs.total, (appsAttrs.apps || []).length || null);
@@ -3094,11 +3178,12 @@ class ZimaOSCard extends HTMLElement {
           `<span class="hdr-chip pill-shape${freeMore ? " clickable" : ""}" ${freeMore}>${_uiIconSvg("disk")}<span>${_esc(_t(lang, "freeLabel"))} ${_esc(freeTxt)}</span></span>`
         );
       } else if (key === "traffic" && (downVal !== null || upVal !== null)) {
-        const dTxt = (downVal ?? 0).toFixed(1);
-        const uTxt = (upVal ?? 0).toFixed(1);
-        chipTokens.push(`tr:${dTxt}/${uTxt}`);
+        const dFmt = _formatTrafficRate(downVal ?? 0, speedUnit, 1);
+        const uFmt = _formatTrafficRate(upVal ?? 0, speedUnit, 1);
+        const sameUnit = dFmt.unitText === uFmt.unitText;
+        chipTokens.push(`tr:${speedUnit}:${dFmt.valueText}/${uFmt.valueText}`);
         renderedChips.push(
-          `<span class="hdr-chip pill-shape${trafficMore ? " clickable" : ""}" ${trafficMore}>${_uiIconSvg("down")}<span>${_esc(dTxt)}</span>${_uiIconSvg("up")}<span>${_esc(uTxt)} Mbit/s</span></span>`
+          `<span class="hdr-chip pill-shape${trafficMore ? " clickable" : ""}" ${trafficMore}>${_uiIconSvg("down")}<span>${_esc(dFmt.valueText)}${sameUnit ? "" : ` ${_esc(dFmt.unitText)}`}</span>${_uiIconSvg("up")}<span>${_esc(uFmt.valueText)} ${_esc(uFmt.unitText)}</span></span>`
         );
       } else if (key === "apps" && appsRunVal !== null) {
         const runCnt = Math.round(appsRunVal);
@@ -3216,8 +3301,9 @@ class ZimaOSCard extends HTMLElement {
     const gpuPct = data.gpuUsage ? _num(data.gpuUsage.state) : null;
     const upsBat = data.upsBattery ? _num(data.upsBattery.state) : null;
     const vmsRun = data.vmsRunning ? _num(data.vmsRunning.state) : null;
-    const downVal = data.netDownload ? _num(data.netDownload.state) : null;
-    const upVal = data.netUpload ? _num(data.netUpload.state) : null;
+    const downVal = _toMbps(data.netDownload);
+    const upVal = _toMbps(data.netUpload);
+    const speedUnit = SPEED_UNITS[this._config.speed_unit] ? this._config.speed_unit : "mbps";
     const uptimeStr = data.uptime ? _fmtDuration(data.uptime.state, lang) : null;
     const appsRun = data.appsRunning ? _num(data.appsRunning.state, null) : null;
     const totalApps = _num(appsAttrs.total, (appsAttrs.apps || []).length || null);
@@ -3262,9 +3348,13 @@ class ZimaOSCard extends HTMLElement {
       } else if (key === "storage_free" && freeGb !== null) {
         pushPill(key, "disk", `${_t(lang, "freeLabel")}: ${_fmtGb(freeGb)}`, _moreInfoAttrs(data.storageFree || data.storageUsage, moreHint));
       } else if (key === "traffic" && (downVal !== null || upVal !== null)) {
-        const dTxt = (downVal ?? 0).toFixed(1);
-        const uTxt = (upVal ?? 0).toFixed(1);
-        pushPill(key, "globe", `↓${dTxt} ↑${uTxt} Mbit/s`, _moreInfoAttrs(data.netDownload || data.netUpload, moreHint));
+        const dFmt = _formatTrafficRate(downVal ?? 0, speedUnit, 1);
+        const uFmt = _formatTrafficRate(upVal ?? 0, speedUnit, 1);
+        const sameUnit = dFmt.unitText === uFmt.unitText;
+        tokens.push(`${key}:${speedUnit}:${dFmt.valueText}/${uFmt.valueText}`);
+        const act = _moreInfoAttrs(data.netDownload || data.netUpload, moreHint);
+        const txt = `↓${dFmt.valueText}${sameUnit ? "" : ` ${dFmt.unitText}`} ↑${uFmt.valueText} ${uFmt.unitText}`;
+        parts.push(`<span class="hw-chip ${act ? "clickable is-clickable" : ""}" ${act}>${_uiIconSvg("globe")} ${_esc(txt)}</span>`);
       } else if (key === "uptime" && uptimeStr) {
         pushPill(key, "clock", `Uptime: ${uptimeStr}`, _moreInfoAttrs(data.uptime, moreHint));
       } else if (key === "apps" && appsRun !== null) {
@@ -3430,7 +3520,7 @@ class ZimaOSCard extends HTMLElement {
     });
   }
 
-  _syncNetworkBridgeMotion(bridgeSlot, netStyle, speedMode, downVal, upVal, ifaces, lang = "id") {
+  _syncNetworkBridgeMotion(bridgeSlot, netStyle, speedMode, downVal, upVal, ifaces, lang = "id", speedUnit = "mbps") {
     if (!bridgeSlot) return;
     const effectiveMode = this._config.animations === false ? "off" : speedMode;
     const downM = _calcFlowMetrics(downVal, effectiveMode);
@@ -3493,7 +3583,7 @@ class ZimaOSCard extends HTMLElement {
           ? shortIface
           : (total < 0.05
               ? `${shortIface} • ${_t(lang, "idle")}`
-              : `${shortIface} • ${total >= 10 ? total.toFixed(0) : total.toFixed(1)} Mbps`);
+              : `${shortIface} • ${_formatTrafficRate(total, speedUnit, 1).compactText}`);
         if (pillVal.textContent !== label) pillVal.textContent = label;
       }
     }
@@ -3510,10 +3600,21 @@ class ZimaOSCard extends HTMLElement {
     }
     wrap.classList.remove("hidden");
 
-    const downVal = data.netDownload ? _num(data.netDownload.state) : null;
-    const upVal = data.netUpload ? _num(data.netUpload.state) : null;
-    const downTs = data.netDownload ? data.netDownload.last_updated || "" : "";
-    const upTs = data.netUpload ? data.netUpload.last_updated || "" : "";
+    if (data._isPreview) {
+      this._hadPreviewTraffic = true;
+    } else if (this._hadPreviewTraffic) {
+      this._hadPreviewTraffic = false;
+      this._downHistory = [];
+      this._upHistory = [];
+      this._peakDown = 0;
+      this._peakUp = 0;
+      this._lastFlowStamp = "";
+    }
+
+    const downVal = _toMbps(data.netDownload);
+    const upVal = _toMbps(data.netUpload);
+    const downTs = data.netDownload ? (data.netDownload.last_reported || data.netDownload.last_updated || "") : "";
+    const upTs = data.netUpload ? (data.netUpload.last_reported || data.netUpload.last_updated || "") : "";
     this._recordTraffic(downVal, upVal, downTs, upTs);
 
     const rawIfaces = data.netDownload && data.netDownload.attributes && data.netDownload.attributes.interfaces;
@@ -3537,6 +3638,7 @@ class ZimaOSCard extends HTMLElement {
 
     const netStyle = NETWORK_STYLES[this._config.network_style] ? this._config.network_style : "fiber";
     const speedMode = NETWORK_SPEED_MODES[this._config.network_speed_mode] ? this._config.network_speed_mode : "realtime";
+    const speedUnit = SPEED_UNITS[this._config.speed_unit] ? this._config.speed_unit : "mbps";
     const bridgeSlot = this.shadowRoot.getElementById("net-bridge-slot");
     if (bridgeSlot) {
       if (netStyle === "none") {
@@ -3544,24 +3646,28 @@ class ZimaOSCard extends HTMLElement {
       } else {
         bridgeSlot.classList.remove("hidden");
         this._setSectionHtml("net-bridge-slot", "netBridge", `${netStyle}|${lang}`, () => _networkBridgeHtml(netStyle, _t(lang, "netLabel")));
-        this._syncNetworkBridgeMotion(bridgeSlot, netStyle, speedMode, downVal, upVal, ifaces, lang);
+        this._syncNetworkBridgeMotion(bridgeSlot, netStyle, speedMode, downVal, upVal, ifaces, lang, speedUnit);
       }
     }
 
+    const downFmt = _formatTrafficRate(downVal, speedUnit, 2);
+    const upFmt = _formatTrafficRate(upVal, speedUnit, 2);
+    const peakDownText = _formatPeakRate(this._peakDown, speedUnit);
+    const peakUpText = _formatPeakRate(this._peakUp, speedUnit);
     const moreHint = _t(lang, "moreInfoHint");
     const downMore = _moreInfoAttrs(data.netDownload, moreHint);
     const upMore = _moreInfoAttrs(data.netUpload, moreHint);
     const peakLbl = _t(lang, "peak");
-    const fp = `${lang}|${downVal}|${upVal}|${this._downHistory.join(",")}|${this._upHistory.join(",")}`;
+    const fp = `${lang}|${speedUnit}|${downVal}|${upVal}|${this._peakDown}|${this._peakUp}|${this._downHistory.join(",")}|${this._upHistory.join(",")}`;
     this._setSectionHtml("sec-network", "network", fp, () => `
       <div class="flow-card down ${downMore ? "clickable-card is-clickable" : ""}" ${downMore}>
-        <div class="flow-head"><span class="flow-lbl">${_uiIconSvg("down")} ${_esc(_t(lang, "download"))}</span><span class="flow-peak">${_esc(peakLbl)} ${this._peakDown.toFixed(1)}</span></div>
-        <div class="flow-val">${downVal !== null ? downVal.toFixed(2) : "--"}<span class="flow-unit">Mbit/s</span></div>
+        <div class="flow-head"><span class="flow-lbl">${_uiIconSvg("down")} <span>${_esc(_t(lang, "download"))}</span></span><span class="flow-peak">${_esc(peakLbl)} ${_esc(peakDownText)}</span></div>
+        <div class="flow-val">${_esc(downFmt.valueText)}<span class="flow-unit">${_esc(downFmt.unitText)}</span></div>
         ${_smoothSparkSvg(this._downHistory, "var(--md-sys-color-primary)", "zmDownGrad")}
       </div>
       <div class="flow-card up ${upMore ? "clickable-card is-clickable" : ""}" ${upMore}>
-        <div class="flow-head"><span class="flow-lbl">${_uiIconSvg("up")} ${_esc(_t(lang, "upload"))}</span><span class="flow-peak">${_esc(peakLbl)} ${this._peakUp.toFixed(1)}</span></div>
-        <div class="flow-val">${upVal !== null ? upVal.toFixed(2) : "--"}<span class="flow-unit">Mbit/s</span></div>
+        <div class="flow-head"><span class="flow-lbl">${_uiIconSvg("up")} <span>${_esc(_t(lang, "upload"))}</span></span><span class="flow-peak">${_esc(peakLbl)} ${_esc(peakUpText)}</span></div>
+        <div class="flow-val">${_esc(upFmt.valueText)}<span class="flow-unit">${_esc(upFmt.unitText)}</span></div>
         ${_smoothSparkSvg(this._upHistory, "var(--md-sys-color-tertiary)", "zmUpGrad")}
       </div>
     `);
@@ -4945,6 +5051,12 @@ class ZimaOSCardEditor extends HTMLElement {
             </select>
           </div>
         </div>
+        <div class="ed-field">
+          <label id="ed-lbl-speed-unit" for="ed-speed-unit">Satuan Kecepatan</label>
+          <select id="ed-speed-unit">
+            ${Object.entries(SPEED_UNITS).map(([k, i18nKey]) => `<option id="ed-opt-su-${_esc(k)}" value="${_esc(k)}">${_esc(_t("id", i18nKey))}</option>`).join("")}
+          </select>
+        </div>
         <div class="grid-2">
           <div class="ed-field">
             <label id="ed-lbl-lang" for="ed-lang">Bahasa</label>
@@ -5109,6 +5221,10 @@ class ZimaOSCardEditor extends HTMLElement {
       this._emit({ ...this._config, network_speed_mode: e.target ? e.target.value : "realtime" });
       this._sync();
     });
+    root.getElementById("ed-speed-unit").addEventListener("change", (e) => {
+      this._emit({ ...this._config, speed_unit: e.target ? e.target.value : "mbps" });
+      this._sync();
+    });
     root.getElementById("ed-lang").addEventListener("change", (e) => {
       this._emit({ ...this._config, language: e.target ? e.target.value : "auto" });
       this._sync();
@@ -5202,6 +5318,7 @@ class ZimaOSCardEditor extends HTMLElement {
         "ed-lbl-theme-mode": _t(lang, "edThemeMode"),
         "ed-lbl-net-style": _t(lang, "edNetStyle"),
         "ed-lbl-net-speed": _t(lang, "edNetSpeed"),
+        "ed-lbl-speed-unit": _t(lang, "edSpeedUnit"),
         "ed-lbl-lang": _t(lang, "edLang"),
         "ed-lbl-max": _t(lang, "edMaxApps"),
         "ed-lbl-hdr-chips": _t(lang, "edHdrChipsTitle"),
@@ -5236,6 +5353,9 @@ class ZimaOSCardEditor extends HTMLElement {
       };
       for (const [modeKey, i18nKey] of Object.entries(CARD_MODES)) {
         lblMap[`ed-opt-cm-${modeKey}`] = _t(lang, i18nKey);
+      }
+      for (const [suKey, i18nKey] of Object.entries(SPEED_UNITS)) {
+        lblMap[`ed-opt-su-${suKey}`] = _t(lang, i18nKey);
       }
       for (const [hdrKey, i18nKey] of HEADER_CHIP_DEFS) {
         lblMap[`hdr-chip-lbl-${hdrKey}`] = _t(lang, i18nKey);
@@ -5343,6 +5463,12 @@ class ZimaOSCardEditor extends HTMLElement {
     if (netSpeedEl && active !== netSpeedEl) {
       const nextNetSpeed = NETWORK_SPEED_MODES[c.network_speed_mode] ? c.network_speed_mode : "realtime";
       if (netSpeedEl.value !== nextNetSpeed) netSpeedEl.value = nextNetSpeed;
+    }
+
+    const speedUnitEl = root.getElementById("ed-speed-unit");
+    if (speedUnitEl && active !== speedUnitEl) {
+      const nextUnit = SPEED_UNITS[c.speed_unit] ? c.speed_unit : "mbps";
+      if (speedUnitEl.value !== nextUnit) speedUnitEl.value = nextUnit;
     }
 
     const maxEl = root.getElementById("ed-max");

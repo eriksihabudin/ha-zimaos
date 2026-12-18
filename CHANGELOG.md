@@ -2,6 +2,18 @@
 
 Semua perubahan penting pada integrasi **ZimaOS** dan custom card **ZimaOS Command Center** didokumentasikan di berkas ini.
 
+## v2.5.3 — Satuan Kecepatan `Mb/s` Default, Opsi `speed_unit` & Perbaikan Teks `Peak` Download/Upload
+
+### Pembaruan Utama (`v2.5.3`)
+
+#### Satuan Kecepatan Jaringan, Normalisasi Unit & Layout Peak (`zimaos-card.js`)
+- **Label `Mb/s` Default & Pemilih `speed_unit`:** Mengganti tampilan satuan traffic bawaan card dari `Mbit/s` ke **`Mb/s`** (`speed_unit: "mbps"`), serta menambahkan pemilih **Satuan Kecepatan** / **Speed Unit** di Visual Card Editor dengan 4 mode: **`mbps` (`Mb/s`)**, **`MBps` (`MB/s`, otomatis konversi ÷ 8)**, **`mbit` (`Mbit/s`)**, dan **`auto` (`Kb/s`–`Mb/s`)**.
+- **Normalisasi Unit Otomatis (`_toMbps`):** Membaca `unit_of_measurement` entitas `Network: Download` / `Network: Upload` di Home Assistant (`B/s`, `KB/s`, `MB/s`, `GB/s`, `bps`, `kbps`, `Mbps`, `Gbps`) sehingga card selalu menampilkan angka akurat walau pengguna mengubah satuan entitas di pengaturan Home Assistant. *(Sensor backend `sensor.py` tetap memakai `UnitOfDataRate.MEGABITS_PER_SECOND` / `Mbit/s` sesuai standar wajib `SensorDeviceClass.DATA_RATE` Home Assistant & Hassfest, dihitung dari byte counter fisik `/v1/sys/utilization`.)*
+- **Header `Download` / `Upload` & `Peak` Rapi Tanpa Terpotong:** Mengganti label Indonesia `Maks` menjadi **`Peak`** secara seragam, menghilangkan `text-overflow: ellipsis` pada `.flow-peak`, menambahkan `flex-wrap: wrap` + alignment `center` pada `.flow-head`, ukuran font `.flow-val` (`21px`) & breakpoint `@container zmcard` (`395px` & `315px`), serta mereset `_peakDown`/`_peakUp` otomatis saat berpindah dari preview editor ke entitas live.
+
+#### Dokumentasi, Versi & Screenshot (`2.5.3`)
+- **Sinkronisasi Metadata, Contoh & Visual Preview:** Memperbarui versi di [`const.py`](custom_components/zimaos/const.py), [`manifest.json`](custom_components/zimaos/manifest.json), [`examples/dashboard.yaml`](examples/dashboard.yaml), [`README.md`](README.md), [`docs/images/card-overview.png`](docs/images/card-overview.png), dan [`docs/images/card-light-editor.png`](docs/images/card-light-editor.png), serta menambah regresi uji lengkap di [`tests/test_card_js.mjs`](tests/test_card_js.mjs).
+
 ## v2.5.2 — Penyelarasan Proporsi Hero Header & Layout Card (`ha-ruijie` Parity)
 
 ### Pembaruan Utama (`v2.5.2`)

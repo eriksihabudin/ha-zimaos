@@ -375,6 +375,10 @@ assert.ok(shadowStyle.includes("border-radius: 24px;\n    padding: 15px 16px;"))
 assert.ok(shadowStyle.includes("font-size: 20px;"));
 assert.ok(shadowStyle.includes("padding: 3px 9px; border-radius: var(--md-sys-shape-corner-small); font-size: 10.5px;"));
 assert.ok(shadowStyle.includes("width: 54px; height: 54px;"));
+// v2.5.3: Non-truncating Download/Upload Peak header & @container zmcard breakpoints
+assert.ok(shadowStyle.includes("align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 2px 6px;"));
+assert.ok(!shadowStyle.includes(".flow-peak { font-size: 10px; font-weight: 700; color: var(--md-sys-color-on-surface-variant); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }"));
+assert.ok(shadowStyle.includes("@container zmcard (max-width: 395px)"));
 assert.ok(sr.getElementById("sec-header").innerHTML.includes("nas-cookie-bg"));
 assert.ok(sr.getElementById("tab-bar").innerHTML.includes("m3-nav-pill"));
 assert.ok(sr.getElementById("sec-resources").innerHTML.includes("wavy-ring-arc"));
@@ -639,7 +643,7 @@ hdrCard.hass = v24Hass;
 const allHdrHtml = hdrCard.shadowRoot.getElementById("sec-header").innerHTML;
 for (const expectedText of [
   "ZimaCube Pro", "v1.8.1", "2j 0m", "192.168.1.100", "CPU 28%",
-  "46°C", "11.8W", "RAM 52%", "Storage 45%", "85.2", "14.6 Mbit/s",
+  "46°C", "11.8W", "RAM 52%", "Storage 45%", "85.2", "14.6 Mb/s",
   "1/2 App", "Disk 42°C", "AMD64", "6.18.9",
 ]) {
   assert.ok(allHdrHtml.includes(expectedText), `Missing header chip text: ${expectedText}`);
@@ -911,7 +915,7 @@ const allChipsHtml = msr.getElementById("sec-chips").innerHTML;
 assert.ok(allChipsHtml.includes("hw-chips standalone"));
 for (const expectedChip of [
   "CPU: 46°C", "CPU: 11.8W", "Disk Maks: 42°C", "GPU: 12%", "UPS: 100%", "VM Aktif: 1",
-  "CPU: 28%", "RAM: 52%", "Storage: 45%", "Bebas: 2.15 TB", "↓85.2 ↑14.6 Mbit/s",
+  "CPU: 28%", "RAM: 52%", "Storage: 45%", "Bebas: 2.15 TB", "↓85.2 ↑14.6 Mb/s",
   "Uptime: 2j 0m", "Apps: 1/2", "SMB:", "USB: 0 Drive", "192.168.1.100",
 ]) {
   assert.ok(allChipsHtml.includes(expectedChip), `Missing modular chip: ${expectedChip}`);
@@ -1079,6 +1083,147 @@ modCard.hass = v24Hass;
 const emptyCpuHtml = msr.getElementById("sec-resources").innerHTML;
 assert.ok(!emptyCpuHtml.includes("cpu-core-pill"));
 assert.ok(!emptyCpuHtml.includes("cpu-telemetry-row"));
+
+// v2.5.3: Default Mb/s unit, speed_unit variants (MBps/mbit/auto), _toMbps normalization, Peak label, preview reset & Editor #ed-speed-unit
+assert.equal(stubCfg.speed_unit, "mbps");
+
+const flowCard = document.createElement("zimaos-card");
+flowCard.setConfig({
+  type: "custom:zimaos-card",
+  card_mode: "network",
+  network_style: "rail",
+  language: "id",
+});
+flowCard.hass = null; // trigger PREVIEW_STATES (112.40 Mb/s, peak 112.4)
+const fsr = flowCard.shadowRoot;
+const flowMidPill = { textContent: "" };
+fsr.getElementById("net-bridge-slot").querySelector = (sel) => (sel === ".mid-pill-val" ? flowMidPill : null);
+assert.ok(fsr.getElementById("sec-network").innerHTML.includes("112.40"));
+assert.ok(fsr.getElementById("sec-network").innerHTML.includes("Mb/s"));
+assert.ok(fsr.getElementById("sec-network").innerHTML.includes("Peak 112"));
+assert.ok(!fsr.getElementById("sec-network").innerHTML.includes("Maks"));
+
+// Transition from preview -> live resets preview peak cleanly (_hadPreviewTraffic)
+flowCard.hass = {
+  ...v24Hass,
+  states: {
+    ...v24Hass.states,
+    "sensor.z_down": { entity_id: "sensor.z_down", state: "5.0", last_updated: "l1", attributes: { entity_role: "net_download", unit_of_measurement: "Mbit/s", interfaces: ["enp2s0"] } },
+    "sensor.z_up": { entity_id: "sensor.z_up", state: "2.0", last_updated: "l1", attributes: { entity_role: "net_upload", unit_of_measurement: "Mbit/s", interfaces: ["enp2s0"] } },
+  },
+};
+assert.equal(flowCard._peakDown, 5);
+assert.ok(fsr.getElementById("sec-network").innerHTML.includes("Peak 5.0"));
+assert.ok(!fsr.getElementById("sec-network").innerHTML.includes("Peak 112"));
+
+// Live 3-digit peak formatting (>= 100 drops decimals) & rail bridge pill unit
+flowCard.hass = {
+  ...v24Hass,
+  states: {
+    ...v24Hass.states,
+    "sensor.z_down": { entity_id: "sensor.z_down", state: "420.5", last_updated: "l2", attributes: { entity_role: "net_download", unit_of_measurement: "Mbit/s", interfaces: ["enp2s0"] } },
+    "sensor.z_up": { entity_id: "sensor.z_up", state: "148.4", last_updated: "l2", attributes: { entity_role: "net_upload", unit_of_measurement: "Mbit/s", interfaces: ["enp2s0"] } },
+  },
+};
+assert.ok(fsr.getElementById("sec-network").innerHTML.includes("Peak 421"));
+assert.ok(fsr.getElementById("sec-network").innerHTML.includes("Peak 148"));
+assert.ok(flowMidPill.textContent.includes("Mb/s"));
+
+// speed_unit: MBps converts Mbit/s / 8 -> MB/s (on a clean card using 85.2 / 14.6)
+const unitCard = document.createElement("zimaos-card");
+const usr = unitCard.shadowRoot;
+unitCard.setConfig({
+  type: "custom:zimaos-card",
+  card_mode: "network",
+  network_style: "rail",
+  speed_unit: "MBps",
+  language: "id",
+});
+const unitMidPill = { textContent: "" };
+usr.getElementById("net-bridge-slot").querySelector = (sel) => (sel === ".mid-pill-val" ? unitMidPill : null);
+unitCard.hass = v24Hass;
+assert.ok(usr.getElementById("sec-network").innerHTML.includes("10.65"));
+assert.ok(usr.getElementById("sec-network").innerHTML.includes("MB/s"));
+assert.ok(unitMidPill.textContent.includes("MB/s"));
+
+// speed_unit: mbit displays Mbit/s
+unitCard.setConfig({
+  type: "custom:zimaos-card",
+  card_mode: "header",
+  header_items: ["traffic"],
+  speed_unit: "mbit",
+  language: "id",
+});
+unitCard.hass = v24Hass;
+assert.ok(usr.getElementById("sec-header").innerHTML.includes("14.6 Mbit/s"));
+unitCard.setConfig({
+  type: "custom:zimaos-card",
+  card_mode: "network",
+  speed_unit: "mbit",
+  language: "id",
+});
+unitCard.hass = v24Hass;
+assert.ok(usr.getElementById("sec-network").innerHTML.includes("Mbit/s"));
+
+// speed_unit: auto formats sub-1 Mb/s into Kb/s & keeps >=1 Mb/s as Mb/s (on fresh card)
+const autoCard = document.createElement("zimaos-card");
+const asr = autoCard.shadowRoot;
+autoCard.setConfig({
+  type: "custom:zimaos-card",
+  card_mode: "network",
+  speed_unit: "auto",
+  language: "id",
+});
+autoCard.hass = {
+  ...v24Hass,
+  states: {
+    ...v24Hass.states,
+    "sensor.z_down": { entity_id: "sensor.z_down", state: "0.45", last_updated: "a1", attributes: { entity_role: "net_download", unit_of_measurement: "Mbit/s", interfaces: ["enp2s0"] } },
+    "sensor.z_up": { entity_id: "sensor.z_up", state: "14.6", last_updated: "a1", attributes: { entity_role: "net_upload", unit_of_measurement: "Mbit/s", interfaces: ["enp2s0"] } },
+  },
+};
+const autoNetHtml = asr.getElementById("sec-network").innerHTML;
+assert.ok(autoNetHtml.includes("450"));
+assert.ok(autoNetHtml.includes("Kb/s"));
+assert.ok(autoNetHtml.includes("Peak 450 Kb/s"));
+assert.ok(autoNetHtml.includes("14.60"));
+assert.ok(autoNetHtml.includes("Mb/s"));
+
+// _toMbps unit_of_measurement normalization: MB/s and kbit/s
+const normCard = document.createElement("zimaos-card");
+const nsr = normCard.shadowRoot;
+normCard.setConfig({ type: "custom:zimaos-card", card_mode: "network", speed_unit: "mbps", language: "id" });
+normCard.hass = {
+  ...v24Hass,
+  states: {
+    ...v24Hass.states,
+    "sensor.z_down": { entity_id: "sensor.z_down", state: "10", last_updated: "n1", attributes: { entity_role: "net_download", unit_of_measurement: "MB/s", interfaces: ["enp2s0"] } },
+    "sensor.z_up": { entity_id: "sensor.z_up", state: "500", last_updated: "n1", attributes: { entity_role: "net_upload", unit_of_measurement: "kbit/s", interfaces: ["enp2s0"] } },
+  },
+};
+assert.ok(nsr.getElementById("sec-network").innerHTML.includes("80.00"));
+assert.ok(nsr.getElementById("sec-network").innerHTML.includes("0.50"));
+
+// Visual Editor #ed-speed-unit ID & EN labels + change event
+const suEd = ZimaOSCard.getConfigElement();
+const suEvents = [];
+suEd.addEventListener("config-changed", (ev) => suEvents.push(ev.detail.config));
+suEd.hass = { language: "id", devices: mockHass.devices };
+suEd.setConfig({ ...stubCfg, language: "id" });
+assert.equal(suEd.shadowRoot.getElementById("ed-lbl-speed-unit").textContent, "Satuan Kecepatan");
+assert.equal(suEd.shadowRoot.getElementById("ed-opt-su-mbit").textContent, "Mbit/s (Standar HA)");
+suEd.shadowRoot.getElementById("ed-speed-unit").dispatchEvent({ type: "change", target: { value: "MBps" } });
+assert.equal(suEvents.at(-1).speed_unit, "MBps");
+suEd.hass = { language: "en", devices: mockHass.devices };
+suEd.setConfig({ ...stubCfg, language: "en" });
+assert.equal(suEd.shadowRoot.getElementById("ed-lbl-speed-unit").textContent, "Speed Unit");
+assert.equal(suEd.shadowRoot.getElementById("ed-opt-su-mbit").textContent, "Mbit/s (HA Standard)");
+
+suEd.disconnectedCallback();
+normCard.disconnectedCallback();
+autoCard.disconnectedCallback();
+unitCard.disconnectedCallback();
+flowCard.disconnectedCallback();
 
 modCard.disconnectedCallback();
 card.disconnectedCallback();

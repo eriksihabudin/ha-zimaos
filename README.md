@@ -5,7 +5,7 @@
 # ZimaOS untuk Home Assistant
 
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg?style=for-the-badge)](https://github.com/hacs/integration)
-[![Version](https://img.shields.io/badge/Version-2.5.2-2ea44f.svg?style=for-the-badge)](https://github.com/eriksihabudin/ha-zimaos)
+[![Version](https://img.shields.io/badge/Version-2.5.3-2ea44f.svg?style=for-the-badge)](https://github.com/eriksihabudin/ha-zimaos)
 [![CI & HACS Validation](https://github.com/eriksihabudin/ha-zimaos/actions/workflows/ci.yml/badge.svg?style=for-the-badge)](https://github.com/eriksihabudin/ha-zimaos/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=for-the-badge)](LICENSE)
 
@@ -39,7 +39,7 @@ Integrasi **100% lokal** (*local polling*) untuk NAS **ZimaOS** (ZimaCube, ZimaB
 
 ---
 
-## 🧩 Struktur & Kategori Entitas Home Assistant (`v2.5.2`)
+## 🧩 Struktur & Kategori Entitas Home Assistant (`v2.5.3`)
 
 Entitas yang opsional (seperti suhu CPU jika hardware tidak melaporkannya, daya CPU RAPL, GPU, UPS, RAID, ZVM Virtual Machine, atau SMB) **hanya dibuat otomatis bila endpoint/hardware tersedia** agar dashboard bersih tanpa entitas `Unknown`. Bila aplikasi Docker atau disk dihapus dari ZimaOS, entitas terkait otomatis berubah menjadi `Unavailable`.
 
@@ -86,9 +86,10 @@ Integrasi ini otomatis mendaftarkan Lovelace Custom Card interaktif & **Visual E
 ### Cara Memasang Card
 1. Setelah install/update dan restart Home Assistant, lakukan **Hard Refresh (`Ctrl+Shift+R`)** pada browser atau bersihkan cache Companion App.
 2. Buka Dashboard → **Edit Dashboard** → **+ Add Card** → cari **`ZimaOS Command Center Card`**.
-3. *(Khusus mode Dashboard YAML manual strict)*: tambahkan resource `/zimaos/zimaos-card.js?v=2.5.2` dengan tipe `module`.
+3. *(Khusus mode Dashboard YAML manual strict)*: tambahkan resource `/zimaos/zimaos-card.js?v=2.5.3` dengan tipe `module`.
 
-### Fitur Utama Card (`v2.5.2` — Hero Header Ringkas Proporsional + Telemetry CPU Terpadu)
+### Fitur Utama Card (`v2.5.3` — Satuan Traffic `Mb/s` Default, `speed_unit` & Header `Peak` Anti-Terpotong)
+- **Satuan Kecepatan Jaringan `Mb/s` & Pemilih `speed_unit` (`mbps`, `MBps`, `mbit`, `auto`):** Card menampilkan traffic **Download / Upload** dan chip header/resource dalam satuan `Mb/s` secara default *(atau konversi otomatis ke `MB/s` megabyte/detik, `Mbit/s` standar SI HA, atau `Auto Kb/s–Mb/s`)* — sekaligus menormalisasi unit entitas HA apa pun (`B/s`, `KB/s`, `MB/s`, `kbps`, `Mbps`) lewat `_toMbps()` dan menjaga label **Peak** tetap utuh tanpa terpotong elipsis `...` di kolom sempit.
 - **Geometri Hero Header Presisi (`ha-ruijie` Parity):** Banner header mengadopsi proporsi ramping M3 Expressive (`15px` padding luar card, radius banner `24px`, `15px 16px` padding banner, judul `20px`, chip `10.5px`, dan emblem cookie `54px`) agar ringkas dan selaras di grid/column Dashboard Home Assistant.
 - **Telemetry Suhu (`°C`) & Daya (`W`) Terpadu di Kotak Gauge CPU (`cpu_items`):** Informasi jumlah core, suhu CPU (`°C`, lengkap dengan indikator warna `warn`/`bad`), konsumsi daya CPU (`W`), serta frekuensi opsional (`freq`) kini menyatu langsung di dalam kotak **Gauge CPU** lengkap dengan aksi klik `hass-more-info` per metrik — sementara chip default di bawah *Sumber Daya NAS* menjadi bersih tanpa duplikasi (`disk_temp`, `gpu`, `ups`, `vms`).
 - **Kustomisasi Individual Semua Chip & Stat Tile (`header_items`, `cpu_items`, `resource_chips`, `stat_items`):** Seluruh **Chip Info Header** (**18 pilihan**), **Chip Gauge CPU** (**4 pilihan:** `cores`, `temp`, `power`, `freq`), **Chip Sensor & Hardware** di bawah *Sumber Daya NAS* (**16 pilihan chip**, termasuk `cpu_temp`, `cpu_power`, `disk_temp`, `gpu`, `ups`, `vms`, `cpu`, `memory`, `storage`, `storage_free`, `traffic`, `uptime`, `apps`, `smb`, `usb`, `ip`) serta **Tile Ringkasan Stat** (`apps`, `app_updates`, `pools`, `raid_usb`, `raid`, `usb`) kini bisa diklik on/off per item, diurutkan dengan *drag & drop*, atau di-reset/dikosongkan dengan tombol **`Default`** & **`Kosongkan`**.
@@ -115,6 +116,7 @@ color_theme: auto
 theme_mode: auto
 network_style: fiber
 network_speed_mode: realtime
+speed_unit: mbps
 language: auto
 layout: tabbed
 default_tab: overview
@@ -164,7 +166,8 @@ max_apps: 12
 | `color_theme` | `auto` | Preset aksen warna: `auto` (ikut tema HA), `zimaos`, `teal`, `violet`, `amber`, `rose`, atau `monochrome`. |
 | `theme_mode` | `auto` | Mode terang/gelap: `auto` (ikut tema HA), `dark`, atau `light`. |
 | `network_style` | `fiber` | Gaya bridge trafik jaringan: `fiber`, `ethernet`, `spectrum`, `rail`, `wavy`, atau `none` (sembunyikan). |
-| `network_speed_mode` | `realtime` | Kecepatan animasi trafik: `realtime` (sesuai Mbit/s live), `constant`, atau `off` (statis). |
+| `network_speed_mode` | `realtime` | Kecepatan animasi trafik: `realtime` (sesuai Mb/s live), `constant`, atau `off` (statis). |
+| `speed_unit` | `mbps` | Satuan tampilan traffic card: `mbps` (`Mb/s` default), `MBps` (`MB/s` = Mb/s ÷ 8), `mbit` (`Mbit/s`), atau `auto` (`Kb/s`–`Mb/s`). |
 | `language` | `auto` | Bahasa card: `auto` (mengikuti bahasa HA), `id` (Indonesia), atau `en` (English). |
 | `layout` | `tabbed` | `tabbed` (tab terpisah) atau `stacked` (semua panel terbuka). |
 | `default_tab` | `overview` | Tab awal: `overview`, `apps`, `storage`, atau `system`. |

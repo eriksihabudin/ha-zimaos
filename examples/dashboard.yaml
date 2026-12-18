@@ -11,6 +11,7 @@ views:
         theme_mode: auto
         network_style: fiber
         network_speed_mode: realtime
+        speed_unit: mbps
         language: auto
         layout: tabbed
         default_tab: overview
@@ -94,6 +95,7 @@ views:
         card_mode: network
         network_style: fiber
         network_speed_mode: realtime
+        speed_unit: mbps
       - type: custom:zimaos-card
         card_mode: bays
       - type: custom:zimaos-card
