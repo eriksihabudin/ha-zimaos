@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -1235,6 +1236,132 @@ autoCard.disconnectedCallback();
 unitCard.disconnectedCallback();
 flowCard.disconnectedCallback();
 
+// v2.6.0: Wake-on-LAN offline Hero CTA, SSH switch, SSH command copy, Web Terminal & ssh chip
+const v26CardSrc = fs.readFileSync(path.resolve("custom_components/zimaos/frontend/zimaos-card.js"), "utf8");
+assert.ok(v26CardSrc.includes('const CARD_VERSION = "2.6.0";'));
+const v26Calls = [];
+const v26Hass = {
+  language: "id",
+  themes: { darkMode: true },
+  devices: mockHass.devices,
+  entities: {
+    ...mockHass.entities,
+    "switch.z_ssh": { entity_id: "switch.z_ssh", platform: "zimaos", device_id: "dev1" },
+    "button.z_wake": { entity_id: "button.z_wake", platform: "zimaos", device_id: "dev1" },
+  },
+  states: {
+    ...mockHass.states,
+    "sensor.z_info": {
+      entity_id: "sensor.z_info",
+      state: "ZimaCube Pro",
+      attributes: {
+        ...mockHass.states["sensor.z_info"].attributes,
+        base_url: "http://192.168.1.100:80",
+        ssh_enabled: true,
+        ssh_host: "192.168.1.100",
+        ssh_port: 22,
+        ssh_command: "ssh admin@192.168.1.100",
+        web_terminal_url: "http://192.168.1.100:7681",
+        wol_configured: true,
+        wol_mac_source: "auto_detected",
+        wol_interface: "enp2s0",
+      },
+    },
+    "switch.z_ssh": {
+      entity_id: "switch.z_ssh",
+      state: "on",
+      attributes: {
+        entity_role: "ssh_access",
+        ssh_port: 22,
+        ssh_host: "192.168.1.100",
+        ssh_command: "ssh admin@192.168.1.100",
+        web_terminal_url: "http://192.168.1.100:7681",
+      },
+    },
+    "button.z_wake": {
+      entity_id: "button.z_wake",
+      state: "unknown",
+      attributes: {
+        entity_role: "wake",
+        wol_configured: true,
+        mac_source: "auto_detected",
+        interface: "enp2s0",
+      },
+    },
+  },
+  callService: (d, s, p) => v26Calls.push({ d, s, p }),
+};
+
+const sys26 = document.createElement("zimaos-card");
+const s26r = sys26.shadowRoot;
+sys26.setConfig({
+  type: "custom:zimaos-card",
+  default_tab: "system",
+  header_items: ["model", "ssh"],
+  resource_chips: ["disk_temp", "ssh"],
+  language: "id",
+});
+sys26.hass = v26Hass;
+const sys26Html = s26r.getElementById("sec-system").innerHTML;
+assert.ok(sys26Html.includes("Akses Jarak Jauh (SSH &amp; WoL)"));
+assert.ok(sys26Html.includes("ssh admin@192.168.1.100"));
+assert.ok(sys26Html.includes("http://192.168.1.100:7681"));
+assert.ok(sys26Html.includes("MAC terdeteksi otomatis"));
+assert.ok(s26r.getElementById("sec-header").innerHTML.includes("SSH ON"));
+assert.ok(s26r.getElementById("sec-resources").innerHTML.includes("SSH: ON"));
+
+// Toggle SSH switch optimistically
+sys26._handleClick({
+  target: {
+    closest: (sel) => (sel === "[data-action]" ? { dataset: { action: "toggle-switch", entity: "switch.z_ssh" } } : null),
+  },
+});
+assert.equal(v26Calls.at(-1).d, "switch");
+assert.equal(v26Calls.at(-1).s, "toggle");
+assert.equal(v26Calls.at(-1).p.entity_id, "switch.z_ssh");
+assert.ok(s26r.getElementById("sec-toast").innerHTML.includes("Menonaktifkan akses SSH"));
+assert.ok(s26r.getElementById("sec-header").innerHTML.includes("SSH OFF"));
+
+// Copy SSH command triggers toast
+sys26._handleClick({
+  target: {
+    closest: (sel) => (sel === "[data-action]" ? { dataset: { action: "copy-text", value: "ssh admin@192.168.1.100", label: "SSH" } } : null),
+  },
+});
+assert.ok(s26r.getElementById("sec-toast").innerHTML.includes("disalin ke clipboard"));
+
+// Offline Hero banner shows Wake-on-LAN CTA button
+const offHass = {
+  ...v26Hass,
+  states: {
+    ...v26Hass.states,
+    "binary_sensor.z_online": { entity_id: "binary_sensor.z_online", state: "off", attributes: { entity_role: "system_online" } },
+  },
+};
+sys26.hass = offHass;
+const offHdrHtml = s26r.getElementById("sec-header").innerHTML;
+assert.ok(offHdrHtml.includes("hero-wol-banner"));
+assert.ok(offHdrHtml.includes("Nyalakan NAS (Wake-on-LAN)"));
+sys26._handleClick({
+  target: {
+    closest: (sel) => (sel === "[data-action]" ? { dataset: { action: "wake" } } : null),
+  },
+});
+assert.equal(v26Calls.at(-1).d, "button");
+assert.equal(v26Calls.at(-1).s, "press");
+assert.equal(v26Calls.at(-1).p.entity_id, "button.z_wake");
+
+// Offline Hero hides WoL banner when wake button is unavailable
+sys26.hass = {
+  ...offHass,
+  states: {
+    ...offHass.states,
+    "button.z_wake": { entity_id: "button.z_wake", state: "unavailable", attributes: { entity_role: "wake", wol_configured: false } },
+  },
+};
+assert.ok(!s26r.getElementById("sec-header").innerHTML.includes("hero-wol-banner"));
+
+sys26.disconnectedCallback();
 modCard.disconnectedCallback();
 card.disconnectedCallback();
 console.log("ALL ZIMAOS CARD JS TESTS PASSED");

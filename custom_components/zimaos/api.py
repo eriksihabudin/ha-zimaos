@@ -39,6 +39,10 @@ _SENSITIVE_KEYS = {
     "serial_num",
     "serial_number",
     "mac",
+    "mac_address",
+    "detected_mac",
+    "ssh_user",
+    "ssh_command",
     "device_code",
     "uuid",
     "machine_id",
@@ -581,6 +585,15 @@ class ZimaOSClient:
             force=force,
         )
 
+    async def get_network_interfaces(self, *, force: bool = False) -> list[Any]:
+        """Fetch physical/virtual network interfaces reported by ZimaOS v2."""
+        res = await self._get_optional("/v2/zimaos/network/interfaces", force=force)
+        return _extract_list(res, ("interfaces", "items", "data"))
+
+    async def get_ssh_status(self, *, force: bool = False) -> Any:
+        """Fetch ZimaOS Developer Mode SSH status if exposed."""
+        return await self._get_optional("/v2/zimaos/ssh", force=force)
+
     # ------------------------------------------------------------------
     # Storage, Disks, RAID, USB & SMB Getters
     # ------------------------------------------------------------------
@@ -753,6 +766,29 @@ class ZimaOSClient:
         except _HttpStatusError as err:
             raise ZimaOSConnectionError(str(err)) from err
 
+    async def set_ssh_status(self, enabled: bool) -> Any:
+        """Enable or disable ZimaOS Developer Mode SSH access."""
+        target = "enable" if enabled else "disable"
+        try:
+            return await self.request(
+                "PUT",
+                "/v2/zimaos/ssh",
+                params={"status": target},
+                timeout=15,
+            )
+        except _HttpStatusError as err:
+            if err.status in (400, 422):
+                try:
+                    return await self.request(
+                        "PUT",
+                        "/v2/zimaos/ssh",
+                        json_body={"status": target},
+                        timeout=15,
+                    )
+                except _HttpStatusError as err2:
+                    raise ZimaOSConnectionError(str(err2)) from err2
+            raise ZimaOSConnectionError(str(err)) from err
+
     async def reboot(self) -> Any:
         """Trigger a ZimaOS system reboot."""
         try:
@@ -773,6 +809,8 @@ class ZimaOSClient:
         await self.ensure_authenticated()
         endpoints: tuple[tuple[str, dict[str, Any] | None], ...] = (
             ("/v2/zimaos/device/info", None),
+            ("/v2/zimaos/network/interfaces", None),
+            ("/v2/zimaos/ssh", None),
             ("/v2/installer/release/current", None),
             ("/v2/installer/release/latest", None),
             ("/v2/installer/status", None),

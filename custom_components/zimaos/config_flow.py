@@ -18,6 +18,7 @@ from .api import (
     ZimaOSRateLimitError,
 )
 from .const import (
+    CONF_DETECTED_MAC,
     CONF_ENABLE_APP_SWITCHES,
     CONF_ENABLE_DISK_SENSORS,
     CONF_HOST,
@@ -43,7 +44,7 @@ from .const import (
     MIN_PORT,
     MIN_SCAN_INTERVAL,
 )
-from .coordinator import normalize_mac, sanitize_hardware_model
+from .coordinator import extract_primary_mac, normalize_mac, sanitize_hardware_model
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -64,6 +65,14 @@ async def _validate_connection(hass: HomeAssistant, data: dict[str, Any]) -> dic
     device = await client.get_device_info()
     hardware = await client.get_hardware_info()
     version = await client.get_version_info()
+    try:
+        ifaces = await client.get_network_interfaces()
+    except Exception:  # noqa: BLE001
+        ifaces = []
+    detected_mac, _ = extract_primary_mac(
+        ifaces,
+        host_ip=str(data.get(CONF_HOST) or client.display_host),
+    )
 
     model = (
         sanitize_hardware_model(device.get("model"))
@@ -88,6 +97,7 @@ async def _validate_connection(hass: HomeAssistant, data: dict[str, Any]) -> dic
         "serial_number": serial,
         "os_version": os_ver,
         "display_host": client.display_host,
+        "detected_mac": detected_mac,
     }
 
 
@@ -150,6 +160,8 @@ class ZimaOSConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     _LOGGER.exception("Unexpected error during ZimaOS setup")
                     errors["base"] = "unknown"
                 else:
+                    if info.get("detected_mac"):
+                        cleaned[CONF_DETECTED_MAC] = info["detected_mac"]
                     unique_id = info.get("serial_number") or info.get("display_host") or cleaned[CONF_HOST]
                     await self.async_set_unique_id(str(unique_id))
                     self._abort_if_unique_id_configured()
@@ -241,7 +253,7 @@ class ZimaOSConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
             if not errors:
                 try:
-                    await _validate_connection(self.hass, updated)
+                    info = await _validate_connection(self.hass, updated)
                 except ZimaOSAuthError:
                     errors["base"] = "invalid_auth"
                 except ZimaOSRateLimitError:
@@ -251,6 +263,8 @@ class ZimaOSConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 except Exception:  # noqa: BLE001
                     errors["base"] = "unknown"
                 else:
+                    if info.get("detected_mac"):
+                        updated[CONF_DETECTED_MAC] = info["detected_mac"]
                     return self.async_update_reload_and_abort(entry, data=updated)
 
         return self.async_show_form(

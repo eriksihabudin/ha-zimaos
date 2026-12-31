@@ -10,7 +10,7 @@
           "username": "Username",
           "password": "Password",
           "verify_ssl": "Verify SSL Certificate",
-          "mac_address": "MAC Address for Wake-on-LAN (optional)"
+          "mac_address": "MAC Address for Wake-on-LAN (optional, auto-detected if empty)"
         }
       },
       "reauth_confirm": {
@@ -30,7 +30,7 @@
           "username": "Username",
           "password": "Password",
           "verify_ssl": "Verify SSL Certificate",
-          "mac_address": "MAC Address for Wake-on-LAN (optional)"
+          "mac_address": "MAC Address for Wake-on-LAN (optional, auto-detected if empty)"
         }
       }
     },
@@ -55,7 +55,7 @@
           "scan_interval": "Polling interval (seconds)",
           "enable_app_switches": "Create switch entities for Docker apps",
           "enable_disk_sensors": "Create per-disk, per-volume, and per-RAID sensors",
-          "mac_address": "MAC Address for Wake-on-LAN (optional)",
+          "mac_address": "MAC Address for Wake-on-LAN (optional, auto-detected if empty)",
           "wol_broadcast": "Wake-on-LAN broadcast address"
         }
       }

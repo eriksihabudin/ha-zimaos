@@ -5,7 +5,7 @@
 # ZimaOS untuk Home Assistant
 
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg?style=for-the-badge)](https://github.com/hacs/integration)
-[![Version](https://img.shields.io/badge/Version-2.5.4-2ea44f.svg?style=for-the-badge)](https://github.com/eriksihabudin/ha-zimaos)
+[![Version](https://img.shields.io/badge/Version-2.6.0-2ea44f.svg?style=for-the-badge)](https://github.com/eriksihabudin/ha-zimaos)
 [![CI & HACS Validation](https://github.com/eriksihabudin/ha-zimaos/actions/workflows/ci.yml/badge.svg?style=for-the-badge)](https://github.com/eriksihabudin/ha-zimaos/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=for-the-badge)](LICENSE)
 
@@ -39,14 +39,15 @@ Integrasi **100% lokal** (*local polling*) untuk NAS **ZimaOS** (ZimaCube, ZimaB
 
 ---
 
-## 🧩 Struktur & Kategori Entitas Home Assistant (`v2.5.4`)
+## 🧩 Struktur & Kategori Entitas Home Assistant (`v2.6.0`)
 
 Entitas yang opsional (seperti suhu CPU jika hardware tidak melaporkannya, daya CPU RAPL, GPU, UPS, RAID, ZVM Virtual Machine, atau SMB) **hanya dibuat otomatis bila endpoint/hardware tersedia** agar dashboard bersih tanpa entitas `Unknown`. Bila aplikasi Docker atau disk dihapus dari ZimaOS, entitas terkait otomatis berubah menjadi `Unavailable`.
 
 ### 🎛️ Controls & Native Updates
 - **Kontrol Aplikasi Docker:** `App: <Nama Aplikasi>` (`switch` Start / Stop untuk setiap aplikasi Compose / container yang terpasang; aplikasi baru terdeteksi otomatis tanpa restart HA).
 - **Native Home Assistant Updates (`update`):** `System: Firmware Update` (lengkap dengan *release notes* Markdown ZimaOS di **Settings → Updates**) dan `App Update: <Nama Aplikasi>` dengan tombol **Update** 1-klik.
-- **Power Sistem & Wake-on-LAN:** `System: Reboot`, `System: Shutdown`, dan `System: Wake (WoL)` (`button`, kategori Config; tombol WoL tetap aktif saat NAS mati bila MAC address dikonfigurasi).
+- **Power Sistem & Wake-on-LAN:** `System: Reboot`, `System: Shutdown`, dan `System: Wake (WoL)` (`button`, kategori Config; **selalu tersedia** dan MAC address otomatis dideteksi dari `/v2/zimaos/network/interfaces` lalu disimpan persisten agar tetap bisa membangunkan NAS saat mati — tetap mendukung override manual di Config/Options Flow).
+- **Akses SSH Native:** `System: SSH Access` (`switch`, kategori Config, muncul otomatis bila ZimaOS mengekspos `/v2/zimaos/ssh` untuk menyalakan/mematikan Developer Mode SSH langsung dari Home Assistant).
 - **USB Storage:** `USB: Auto-Mount` (`switch`, kategori Config, muncul bila didukung host).
 
 ### 📊 Sensors & Binary Sensors
@@ -73,7 +74,9 @@ Entitas yang opsional (seperti suhu CPU jika hardware tidak melaporkannya, daya 
 5. Klik **Add** → cari **ZimaOS** → klik **Download**.
 6. **Restart Home Assistant**.
 7. Masuk ke **Settings → Devices & Services → Add Integration** → cari **ZimaOS**.
-8. Masukkan **IP / Hostname NAS** (mis. `192.168.1.100`), **Port** (default `80`), **Username** Web UI ZimaOS, **Password**, **Verify SSL** (`false` untuk HTTP/HTTPS self-signed lokal), dan *(opsional)* **MAC Address** jika ingin mengaktifkan tombol **Wake-on-LAN**.
+8. Masukkan **IP / Hostname NAS** (mis. `192.168.1.100`), **Port** (default `80`), **Username** Web UI ZimaOS, **Password**, **Verify SSL** (`false` untuk HTTP/HTTPS self-signed lokal), dan *(opsional)* **MAC Address** (jika dikosongkan, MAC NIC fisik otomatis terdeteksi untuk **Wake-on-LAN**).
+
+> *Catatan Wake-on-LAN (Hardware)*: Agar NAS bisa menyala dari kondisi mati total (*cold shutdown*), pastikan fitur **Wake-on-LAN (WoL)** sudah diaktifkan di BIOS/UEFI motherboard dan pada NIC fisik NAS (mis. `ethtool -s <iface> wol g`).
 
 > *Opsional (Instalasi Manual)*: Anda juga dapat menyalin folder `custom_components/zimaos` langsung ke `<config>/custom_components/zimaos` pada Home Assistant lalu restart HA.
 
@@ -86,9 +89,11 @@ Integrasi ini otomatis mendaftarkan Lovelace Custom Card interaktif & **Visual E
 ### Cara Memasang Card
 1. Setelah install/update dan restart Home Assistant, lakukan **Hard Refresh (`Ctrl+Shift+R`)** pada browser atau bersihkan cache Companion App.
 2. Buka Dashboard → **Edit Dashboard** → **+ Add Card** → cari **`ZimaOS Command Center Card`**.
-3. *(Khusus mode Dashboard YAML manual strict)*: tambahkan resource `/zimaos/zimaos-card.js?v=2.5.4` dengan tipe `module`.
+3. *(Khusus mode Dashboard YAML manual strict)*: tambahkan resource `/zimaos/zimaos-card.js?v=2.6.0` dengan tipe `module`.
 
-### Fitur Utama Card (`v2.5.4` — Satuan Traffic `Mb/s` Native Sensor & Card + Header `Peak`)
+### Fitur Utama Card (`v2.6.0` — Zero-Config Wake-on-LAN & Native SSH Control)
+- **Zero-Config Wake-on-LAN + Tombol Hero Saat Offline:** Card otomatis menampilkan status deteksi MAC NIC fisik (`auto_detected` / `configured`) di **Tab Sistem**, serta memunculkan tombol penuh **Nyalakan NAS (Wake-on-LAN)** langsung pada **Offline Hero Banner** agar NAS yang sedang mati bisa dibangunkan dalam 1 klik tanpa berpindah tab.
+- **Kontrol SSH Native, Salin Perintah Cepat & Web Terminal (`:7681`):** Bagian **Akses Jarak Jauh (SSH & WoL)** di **Tab Sistem** menyediakan sakelar M3 **Akses SSH** (`switch.zimaos_system_ssh_access` / fallback `zimaos.set_ssh`), baris **Perintah SSH** monospace (`ssh <user>@<host>`) dengan tombol **Salin**, tautan **Web Terminal (ttyd)** langsung ke port `7681`, serta pilihan chip **`ssh`** yang dapat ditambahkan ke `header_items` maupun `resource_chips`.
 - **Satuan Kecepatan Jaringan `Mb/s` & Pemilih `speed_unit` (`mbps`, `MBps`, `mbit`, `auto`):** Card menampilkan traffic **Download / Upload** dan chip header/resource dalam satuan `Mb/s` secara default *(atau konversi otomatis ke `MB/s` megabyte/detik, `Mbit/s` standar SI HA, atau `Auto Kb/s–Mb/s`)* — sekaligus menormalisasi unit entitas HA apa pun (`B/s`, `KB/s`, `MB/s`, `kbps`, `Mbps`) lewat `_toMbps()` dan menjaga label **Peak** tetap utuh tanpa terpotong elipsis `...` di kolom sempit.
 - **Geometri Hero Header Presisi (`ha-ruijie` Parity):** Banner header mengadopsi proporsi ramping M3 Expressive (`15px` padding luar card, radius banner `24px`, `15px 16px` padding banner, judul `20px`, chip `10.5px`, dan emblem cookie `54px`) agar ringkas dan selaras di grid/column Dashboard Home Assistant.
 - **Telemetry Suhu (`°C`) & Daya (`W`) Terpadu di Kotak Gauge CPU (`cpu_items`):** Informasi jumlah core, suhu CPU (`°C`, lengkap dengan indikator warna `warn`/`bad`), konsumsi daya CPU (`W`), serta frekuensi opsional (`freq`) kini menyatu langsung di dalam kotak **Gauge CPU** lengkap dengan aksi klik `hass-more-info` per metrik — sementara chip default di bawah *Sumber Daya NAS* menjadi bersih tanpa duplikasi (`disk_temp`, `gpu`, `ups`, `vms`).
@@ -175,9 +180,9 @@ max_apps: 12
 | `show_header` | `true` | Tampilkan atau sembunyikan banner header NAS di mode `full`. |
 | `show_header_status` | `true` | Tampilkan pill status **Online/Offline** pada header. |
 | `show_header_icon` | `true` | Tampilkan emblem ikon ZimaOS pada header. |
-| `header_items` | `["model", "version", "uptime"]` | Daftar & urutan chip info pada header (`model`, `version`, `uptime`, `ip`, `cpu`, `cpu_temp`, `cpu_power`, `memory`, `storage`, `storage_free`, `traffic`, `apps`, `disk_temp`, `gpu`, `ups`, `vms`, `arch`, `kernel`). |
+| `header_items` | `["model", "version", "uptime"]` | Daftar & urutan chip info pada header (`model`, `version`, `uptime`, `ip`, `cpu`, `cpu_temp`, `cpu_power`, `memory`, `storage`, `storage_free`, `traffic`, `apps`, `disk_temp`, `gpu`, `ups`, `vms`, `ssh`, `arch`, `kernel`). |
 | `cpu_items` | `["cores", "temp", "power"]` | Daftar & urutan chip telemetry yang menyatu di dalam kotak Gauge CPU (`cores`, `temp`, `power`, `freq`). |
-| `resource_chips` | `["disk_temp", "gpu", "ups", "vms"]` | Daftar & urutan chip di Sumber Daya NAS / mode `chips` (`cpu_temp`, `cpu_power`, `disk_temp`, `gpu`, `ups`, `vms`, `cpu`, `memory`, `storage`, `storage_free`, `traffic`, `uptime`, `apps`, `smb`, `usb`, `ip`). |
+| `resource_chips` | `["disk_temp", "gpu", "ups", "vms"]` | Daftar & urutan chip di Sumber Daya NAS / mode `chips` (`cpu_temp`, `cpu_power`, `disk_temp`, `gpu`, `ups`, `vms`, `ssh`, `cpu`, `memory`, `storage`, `storage_free`, `traffic`, `uptime`, `apps`, `smb`, `usb`, `ip`). |
 | `stat_items` | `["apps", "app_updates", "pools", "raid_usb"]` | Daftar & urutan tile pada Ringkasan Stat (`apps`, `app_updates`, `pools`, `raid_usb`, `raid`, `usb`). |
 | `section_order` | `["resources", "network", "bays", "stats"]` | Urutan bagian pada tab Ringkasan (bisa diurutkan dengan *drag & drop* di Visual Editor). |
 | `show_resources` | `true` | Tampilkan gauge CPU, Memory, dan Storage. |
@@ -202,7 +207,8 @@ max_apps: 12
 | `zimaos.update_app` | Menarik image terbaru dan memperbarui aplikasi Compose (`app_id`). |
 | `zimaos.reboot` | Melakukan reboot NAS ZimaOS. |
 | `zimaos.shutdown` | Melakukan shutdown NAS ZimaOS dengan aman. |
-| `zimaos.wake` | Mengirim paket *Wake-on-LAN* untuk menyalakan NAS yang mati. |
+| `zimaos.wake` | Mengirim paket *Wake-on-LAN* untuk menyalakan NAS yang mati (otomatis memakai MAC terdeteksi/konfigurasi). |
+| `zimaos.set_ssh` | Mengaktifkan (`enabled: true`) atau menonaktifkan (`enabled: false`) akses SSH Developer Mode ZimaOS. |
 | `zimaos.deep_probe` | Mengecek endpoint ZimaOS v1/v2 read-only (dengan redaksi otomatis) ke Notification HA. |
 
 ---

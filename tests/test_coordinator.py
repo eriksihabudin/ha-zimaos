@@ -22,12 +22,15 @@ from custom_components.zimaos.coordinator import (  # noqa: E402
     _summarize_probe_value,
     compute_cpu_power_watts,
     compute_network_rates,
+    extract_clean_host,
     extract_localized_title,
+    extract_primary_mac,
     normalize_apps,
     normalize_disks,
     normalize_gpu,
     normalize_mac,
     normalize_raids,
+    normalize_ssh_status,
     normalize_storages,
     normalize_ups,
     normalize_utilization,
@@ -115,6 +118,19 @@ class _StubClient:
 
     async def get_health_services(self) -> Any:
         return [{"name": "zimaos", "state": "active"}]
+
+    async def get_network_interfaces(self) -> list[Any]:
+        return [
+            {"name": "", "mac": "11:22:33:44:55:66"},
+            {"name": "docker0", "mac": "02:42:ac:11:00:01", "ip": "172.17.0.1"},
+            {"name": "enp2s0", "mac": "10:20:30:40:50:60", "ip": "192.168.1.100", "negotiated_speed": 1000},
+        ]
+
+    async def get_ssh_status(self) -> Any:
+        return {"status": "enable"}
+
+    async def set_ssh_status(self, enabled: bool) -> None:
+        self.calls.append(f"ssh:{enabled}")
 
     async def set_compose_app_status(self, app_id: str, action: str, app_type: str = "v2app") -> None:
         self.calls.append(f"app:{app_id}:{action}:{app_type}")
@@ -611,6 +627,71 @@ class TestZimaOSCoordinatorAndHelpers(unittest.IsolatedAsyncioTestCase):
 
         d2 = await coord._async_update_data()
         self.assertEqual(d2["cpu"]["power_watts"], 14.0)
+
+    async def test_v260_extract_primary_mac_ssh_normalization_and_controls(self) -> None:
+        self.assertEqual(extract_clean_host("http://192.168.1.100:8080/path"), "192.168.1.100")
+        self.assertEqual(extract_clean_host("192.168.1.100:100"), "192.168.1.100")
+        self.assertEqual(extract_clean_host("[fe80::1]:8080"), "fe80::1")
+
+        ifaces = [
+            {"name": "", "mac": "aa:bb:cc:dd:ee:01"},
+            {"name": "lo", "mac": "00:00:00:00:00:00", "ip": "127.0.0.1"},
+            {"name": "docker0", "mac": "02:42:aa:bb:cc:dd", "ip": "172.17.0.1"},
+            {"name": "veth123", "mac": "aa:bb:cc:dd:ee:02"},
+            {"name": "zt0", "connect_type": "Virtual Network (Remote)", "mac": "aa:bb:cc:dd:ee:03", "ip": "192.168.1.100"},
+            {"name": "eth9", "mac": "01:00:5e:00:00:01"},  # multicast rejected
+            {"name": "enp1s0", "mac": "00:11:22:33:44:55", "ip": "192.168.1.50/24", "negotiated_speed": 1000},
+            {"name": "enp2s0", "mac": "10:20:30:40:50:60", "ip": "192.168.1.100/24", "negotiated_speed": 1000},
+        ]
+        self.assertEqual(
+            extract_primary_mac(ifaces, host_ip="http://192.168.1.100:80"),
+            ("10:20:30:40:50:60", "enp2s0"),
+        )
+        self.assertEqual(extract_primary_mac([], host_ip="192.168.1.100"), ("", ""))
+
+        for raw, expected in (
+            (True, True),
+            (False, False),
+            (1, True),
+            (0, False),
+            ("enable", True),
+            ("enabled", True),
+            ("on", True),
+            ("disable", False),
+            ("disabled", False),
+            ("off", False),
+            ({"status": "enable"}, True),
+            ({"enabled": False}, False),
+            ({"data": {"state": "active"}}, True),
+            (None, None),
+            ("mystery", None),
+        ):
+            self.assertEqual(normalize_ssh_status(raw), expected)
+
+        # Auto-discovered MAC used when manual MAC is absent
+        hass = HomeAssistant()
+        entry_auto = ConfigEntry(data={"host": "192.168.1.100", "username": "admin"})
+        client = _StubClient()
+        coord = ZimaOSCoordinator(hass, entry_auto, client)
+        data = await coord._async_update_data()
+        self.assertEqual(coord.wol_mac, "10:20:30:40:50:60")
+        self.assertEqual(coord.wol_mac_source, "auto_detected")
+        self.assertEqual(coord.wol_interface_name, "enp2s0")
+        self.assertTrue(data["ssh"]["enabled"])
+        self.assertEqual(data["ssh"]["ssh_command"], "ssh admin@192.168.1.100")
+        self.assertEqual(data["ssh"]["web_terminal_url"], "http://192.168.1.100:7681")
+        self.assertTrue(data["wol"]["configured"])
+        self.assertEqual(data["wol"]["mac_source"], "auto_detected")
+
+        await coord.async_set_ssh(False)
+        self.assertIn("ssh:False", client.calls)
+
+        # Manual MAC overrides auto-detected MAC
+        entry_manual = ConfigEntry(data={"host": "192.168.1.100", "mac_address": "aa:bb:cc:dd:ee:ff"})
+        coord_manual = ZimaOSCoordinator(hass, entry_manual, client)
+        await coord_manual._async_update_data()
+        self.assertEqual(coord_manual.wol_mac, "AA:BB:CC:DD:EE:FF")
+        self.assertEqual(coord_manual.wol_mac_source, "configured")
 
 
 if __name__ == "__main__":

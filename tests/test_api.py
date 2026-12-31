@@ -317,6 +317,69 @@ class TestZimaOSApiClient(unittest.IsolatedAsyncioTestCase):
         usb_paths = [c[0] for c in calls]
         self.assertLess(usb_paths.index("/v2/local_storage/usb"), usb_paths.index("/v1/disks/usb"))
 
+    async def test_v260_network_interfaces_ssh_status_and_redaction(self) -> None:
+        puts: list[tuple[str, Any, Any]] = []
+
+        def handler(method: str, url: str, kwargs: dict[str, Any]) -> _FakeResponse:
+            path = url.split("192.168.1.100", 1)[1]
+            if path == "/v1/users/login":
+                return _FakeResponse({"success": 200, "data": {"access_token": "tok"}})
+            if path == "/v2/zimaos/network/interfaces":
+                return _FakeResponse(
+                    [
+                        {
+                            "name": "enp2s0",
+                            "ip": "192.168.1.100",
+                            "mac": "aa:bb:cc:dd:ee:ff",
+                            "negotiated_speed": 1000,
+                        }
+                    ]
+                )
+            if method == "GET" and path == "/v2/zimaos/ssh":
+                return _FakeResponse({"status": "enable"})
+            if method == "PUT" and path == "/v2/zimaos/ssh":
+                puts.append((path, kwargs.get("params"), kwargs.get("json")))
+                return _FakeResponse({"status": "disable"})
+            return _FakeResponse({}, status=404)
+
+        client = ZimaOSClient("http://192.168.1.100", "admin", "pw", _FakeSession(handler))
+        ifaces = await client.get_network_interfaces()
+        self.assertEqual(len(ifaces), 1)
+        self.assertEqual(ifaces[0]["name"], "enp2s0")
+
+        self.assertEqual(await client.get_ssh_status(), {"status": "enable"})
+        await client.set_ssh_status(True)
+        await client.set_ssh_status(False)
+        self.assertEqual(puts[0], ("/v2/zimaos/ssh", {"status": "enable"}, None))
+        self.assertEqual(puts[1], ("/v2/zimaos/ssh", {"status": "disable"}, None))
+
+        report = await client.deep_probe()
+        self.assertIn("/v2/zimaos/network/interfaces", report["results"])
+        self.assertIn("/v2/zimaos/ssh", report["results"])
+        self.assertEqual(
+            report["results"]["/v2/zimaos/network/interfaces"]["data"][0]["mac"],
+            "***REDACTED***",
+        )
+
+        # Verify HTTP 400 fallback sends JSON body
+        fb_puts: list[tuple[Any, Any]] = []
+
+        def handler_fb(method: str, url: str, kwargs: dict[str, Any]) -> _FakeResponse:
+            path = url.split("192.168.1.100", 1)[1]
+            if path == "/v1/users/login":
+                return _FakeResponse({"success": 200, "data": {"access_token": "tok"}})
+            if method == "PUT" and path == "/v2/zimaos/ssh":
+                fb_puts.append((kwargs.get("params"), kwargs.get("json")))
+                if kwargs.get("params") is not None:
+                    return _FakeResponse({"message": "bad request"}, status=400)
+                return _FakeResponse({"status": "enable"})
+            return _FakeResponse({}, status=404)
+
+        client_fb = ZimaOSClient("http://192.168.1.100", "admin", "pw", _FakeSession(handler_fb))
+        await client_fb.set_ssh_status(True)
+        self.assertEqual(fb_puts[0], ({"status": "enable"}, None))
+        self.assertEqual(fb_puts[1], (None, {"status": "enable"}))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -6,7 +6,7 @@ from homeassistant.const import Platform
 DOMAIN = "zimaos"
 MANUFACTURER = "IceWhale"
 DEFAULT_MODEL = "ZimaOS NAS"
-VERSION = "2.5.4"
+VERSION = "2.6.0"
 
 CONF_HOST = "host"
 CONF_PORT = "port"
@@ -14,6 +14,7 @@ CONF_USERNAME = "username"
 CONF_PASSWORD = "password"
 CONF_VERIFY_SSL = "verify_ssl"
 CONF_MAC_ADDRESS = "mac_address"
+CONF_DETECTED_MAC = "detected_mac"
 
 CONF_SCAN_INTERVAL = "scan_interval"
 CONF_ENABLE_APP_SWITCHES = "enable_app_switches"
@@ -28,6 +29,8 @@ DEFAULT_SCAN_INTERVAL = 15
 DEFAULT_ENABLE_APP_SWITCHES = True
 DEFAULT_ENABLE_DISK_SENSORS = True
 DEFAULT_WOL_BROADCAST = "255.255.255.255"
+DEFAULT_SSH_PORT = 22
+DEFAULT_WEB_TERMINAL_PORT = 7681
 
 MIN_SCAN_INTERVAL = 5
 MAX_SCAN_INTERVAL = 300
@@ -55,3 +58,4 @@ SERVICE_REBOOT = "reboot"
 SERVICE_SHUTDOWN = "shutdown"
 SERVICE_DEEP_PROBE = "deep_probe"
 SERVICE_WAKE = "wake"
+SERVICE_SET_SSH = "set_ssh"

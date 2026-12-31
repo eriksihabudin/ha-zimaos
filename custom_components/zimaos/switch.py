@@ -25,10 +25,11 @@ async def async_setup_entry(
 
     seen_apps: set[str] = set()
     usb_added = False
+    ssh_added = False
 
     @callback
     def _add_dynamic() -> None:
-        nonlocal usb_added
+        nonlocal usb_added, ssh_added
         data = coordinator.data or {}
         new_entities: list[SwitchEntity] = []
 
@@ -45,6 +46,11 @@ async def async_setup_entry(
         if not usb_added and usb_auto is not None:
             usb_added = True
             new_entities.append(ZimaOSUsbAutoMountSwitch(coordinator, entry))
+
+        ssh_enabled = (data.get("ssh") or {}).get("enabled")
+        if not ssh_added and ssh_enabled is not None:
+            ssh_added = True
+            new_entities.append(ZimaOSSshSwitch(coordinator, entry))
 
         if new_entities:
             async_add_entities(new_entities)
@@ -126,3 +132,35 @@ class ZimaOSUsbAutoMountSwitch(ZimaOSDeviceEntity, SwitchEntity):
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         await self.coordinator.async_set_usb_auto_mount(False)
+
+
+class ZimaOSSshSwitch(ZimaOSDeviceEntity, SwitchEntity):
+    """Toggle Developer Mode SSH access on ZimaOS."""
+
+    _attr_name = "System: SSH Access"
+    _attr_icon = "mdi:console-network"
+    _attr_entity_category = EntityCategory.CONFIG
+
+    def __init__(self, coordinator: ZimaOSCoordinator, entry: ConfigEntry) -> None:
+        super().__init__(coordinator, entry, "ssh_access")
+
+    @property
+    def is_on(self) -> bool:
+        return bool((self.coordinator.data or {}).get("ssh", {}).get("enabled"))
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        ssh = (self.coordinator.data or {}).get("ssh", {})
+        return {
+            "entity_role": "ssh_access",
+            "ssh_port": ssh.get("port", 22),
+            "ssh_host": ssh.get("host"),
+            "ssh_command": ssh.get("ssh_command"),
+            "web_terminal_url": ssh.get("web_terminal_url"),
+        }
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await self.coordinator.async_set_ssh(True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self.coordinator.async_set_ssh(False)

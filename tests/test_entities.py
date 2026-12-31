@@ -433,6 +433,107 @@ class TestZimaOSEntitiesAndFlow(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(diag["entry"]["mac_address"], "**REDACTED**")
         self.assertEqual(diag["entry"]["password"], "**REDACTED**")
 
+    async def test_v260_ssh_switch_auto_wol_persistence_and_redaction(self) -> None:
+        from custom_components.zimaos.const import CONF_DETECTED_MAC  # noqa: E402
+        import custom_components.zimaos as init_mod  # noqa: E402
+
+        hass = HomeAssistant()
+        entry = ConfigEntry(
+            entry_id="zima_260",
+            domain=DOMAIN,
+            data={"host": "192.168.1.100", "port": 80, "username": "admin", "password": "secret"},
+            options={"mac_address": "aa:bb:cc:dd:ee:ff"},
+        )
+        hass.config_entries.entries.append(entry)
+        stub_client = _StubClient()
+        orig_client_cls = init_mod.ZimaOSClient
+        init_mod.ZimaOSClient = lambda **kwargs: stub_client  # type: ignore[assignment]
+        try:
+            self.assertTrue(await async_setup(hass, {}))
+            self.assertTrue(await async_setup_entry(hass, entry))
+            # Auto-detected MAC persisted cleanly without triggering entry reload
+            self.assertEqual(entry.data.get(CONF_DETECTED_MAC), "10:20:30:40:50:60")
+            self.assertEqual(hass.config_entries.reloaded, [])
+
+            switches: list[Any] = []
+            buttons: list[Any] = []
+            await switch.async_setup_entry(hass, entry, lambda items: switches.extend(items))
+            await button.async_setup_entry(hass, entry, lambda items: buttons.extend(items))
+            by_uid = {e._attr_unique_id: e for e in (*switches, *buttons)}
+
+            # SSH switch created and controllable
+            ssh_sw = by_uid["zima_260_ssh_access"]
+            self.assertTrue(ssh_sw.is_on)
+            self.assertEqual(ssh_sw.extra_state_attributes["entity_role"], "ssh_access")
+            self.assertEqual(ssh_sw.extra_state_attributes["ssh_command"], "ssh admin@192.168.1.100")
+            self.assertEqual(ssh_sw.extra_state_attributes["web_terminal_url"], "http://192.168.1.100:7681")
+            await ssh_sw.async_turn_off()
+            self.assertIn("ssh:False", stub_client.calls)
+            await ssh_sw.async_turn_on()
+            self.assertIn("ssh:True", stub_client.calls)
+
+            # set_ssh service registered and working
+            self.assertTrue(hass.services.has_service(DOMAIN, "set_ssh"))
+            await hass.services.async_call(DOMAIN, "set_ssh", {"entry_id": "zima_260", "enabled": False})
+            self.assertEqual([c for c in stub_client.calls if c.startswith("ssh:")], ["ssh:False", "ssh:True", "ssh:False"])
+
+            # Wake button always present, remains available offline
+            wake_btn = by_uid["zima_260_wake_button"]
+            self.assertTrue(wake_btn.extra_state_attributes["wol_configured"])
+            self.assertEqual(wake_btn.extra_state_attributes["mac_source"], "configured")
+            entry.runtime_data.data = None
+            self.assertTrue(wake_btn.available)
+
+            # Diagnostics redacts detected_mac, options mac_address, and ssh_user/ssh_command
+            entry.runtime_data.data = {
+                "ssh": {
+                    "enabled": True,
+                    "port": 22,
+                    "ssh_user": "admin",
+                    "ssh_command": "ssh admin@192.168.1.100",
+                }
+            }
+            diag = await diagnostics.async_get_config_entry_diagnostics(hass, entry)
+            self.assertEqual(diag["entry"]["detected_mac"], "**REDACTED**")
+            self.assertEqual(diag["options"]["mac_address"], "**REDACTED**")
+            self.assertEqual(diag["zimaos_data"]["ssh"]["ssh_user"], "**REDACTED**")
+            self.assertEqual(diag["zimaos_data"]["ssh"]["ssh_command"], "**REDACTED**")
+
+            entry.runtime_data = None
+            self.assertTrue(await async_unload_entry(hass, entry))
+            self.assertFalse(hass.services.has_service(DOMAIN, "set_ssh"))
+        finally:
+            init_mod.ZimaOSClient = orig_client_cls  # type: ignore[assignment]
+
+    async def test_v260_ssh_switch_hidden_and_wake_unavailable_when_absent(self) -> None:
+        hass = HomeAssistant()
+        entry = ConfigEntry(entry_id="zima_noss", domain=DOMAIN, data={"host": "192.168.1.100"})
+        client = _StubClient()
+
+        async def no_ifaces() -> list[Any]:
+            return []
+
+        async def no_ssh() -> Any:
+            return None
+
+        client.get_network_interfaces = no_ifaces  # type: ignore[method-assign]
+        client.get_ssh_status = no_ssh  # type: ignore[method-assign]
+
+        coord = ZimaOSCoordinator(hass, entry, client)
+        await coord.async_config_entry_first_refresh()
+        entry.runtime_data = coord
+
+        switches: list[Any] = []
+        buttons: list[Any] = []
+        await switch.async_setup_entry(hass, entry, lambda items: switches.extend(items))
+        await button.async_setup_entry(hass, entry, lambda items: buttons.extend(items))
+        uids = {e._attr_unique_id for e in (*switches, *buttons)}
+        self.assertNotIn("zima_noss_ssh_access", uids)
+        self.assertIn("zima_noss_wake_button", uids)
+        wake_btn = next(b for b in buttons if b._attr_unique_id == "zima_noss_wake_button")
+        self.assertFalse(wake_btn.available)
+        self.assertEqual(wake_btn.extra_state_attributes["mac_source"], "none")
+
 
 if __name__ == "__main__":
     unittest.main()

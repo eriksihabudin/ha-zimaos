@@ -10,7 +10,7 @@
           "username": "Username",
           "password": "Password",
           "verify_ssl": "Verifikasi Sertifikat SSL",
-          "mac_address": "Alamat MAC untuk Wake-on-LAN (opsional)"
+          "mac_address": "Alamat MAC untuk Wake-on-LAN (opsional, terdeteksi otomatis jika kosong)"
         }
       },
       "reauth_confirm": {
@@ -30,7 +30,7 @@
           "username": "Username",
           "password": "Password",
           "verify_ssl": "Verifikasi Sertifikat SSL",
-          "mac_address": "Alamat MAC untuk Wake-on-LAN (opsional)"
+          "mac_address": "Alamat MAC untuk Wake-on-LAN (opsional, terdeteksi otomatis jika kosong)"
         }
       }
     },
@@ -55,7 +55,7 @@
           "scan_interval": "Interval polling (detik)",
           "enable_app_switches": "Buat entitas switch untuk setiap aplikasi Docker",
           "enable_disk_sensors": "Buat sensor per-disk, per-volume, dan per-RAID",
-          "mac_address": "Alamat MAC untuk Wake-on-LAN (opsional)",
+          "mac_address": "Alamat MAC untuk Wake-on-LAN (opsional, terdeteksi otomatis jika kosong)",
           "wol_broadcast": "Alamat broadcast Wake-on-LAN"
         }
       }

@@ -536,6 +536,7 @@ class ZimaOSSystemInfoSensor(ZimaOSDeviceEntity, SensorEntity):
         cpu = data.get("cpu", {})
         mem = data.get("memory", {})
         smb = data.get("smb", {})
+        ssh = data.get("ssh", {})
         return {
             "entity_role": "system_info",
             "entry_id": self.entry.entry_id,
@@ -562,6 +563,15 @@ class ZimaOSSystemInfoSensor(ZimaOSDeviceEntity, SensorEntity):
             "gpu": data.get("gpu"),
             "ups": data.get("ups"),
             "vms": data.get("vms", [])[:16],
+            "ssh_enabled": ssh.get("enabled"),
+            "ssh_host": ssh.get("host"),
+            "ssh_port": ssh.get("port"),
+            "ssh_command": ssh.get("ssh_command"),
+            "web_terminal_url": ssh.get("web_terminal_url"),
+            "wol_configured": bool(getattr(self.coordinator, "wol_mac", "")),
+            "wol_mac_source": getattr(self.coordinator, "wol_mac_source", "none"),
+            "wol_interface": getattr(self.coordinator, "wol_interface_name", None),
+            "wol_broadcast": getattr(self.coordinator, "wol_broadcast", None),
         }
 
 

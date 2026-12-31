@@ -127,3 +127,20 @@ wake:
       example: "255.255.255.255"
       selector:
         text:
+
+set_ssh:
+  name: Toggle ZimaOS SSH access
+  description: Enable or disable Developer Mode SSH access on the ZimaOS NAS.
+  fields:
+    entry_id:
+      name: Config entry ID
+      description: Optional ZimaOS integration entry ID.
+      required: false
+      selector:
+        text:
+    enabled:
+      name: Enable SSH
+      description: Turn SSH access on (true) or off (false).
+      required: true
+      selector:
+        boolean:

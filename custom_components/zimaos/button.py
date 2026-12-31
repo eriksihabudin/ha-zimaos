@@ -7,6 +7,7 @@ from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
+from .const import DEFAULT_WOL_BROADCAST
 from .coordinator import ZimaOSCoordinator
 from .entity import ZimaOSDeviceEntity
 
@@ -23,9 +24,8 @@ async def async_setup_entry(
         ZimaOSDeepProbeButton(coordinator, entry),
         ZimaOSRebootButton(coordinator, entry),
         ZimaOSShutdownButton(coordinator, entry),
+        ZimaOSWakeButton(coordinator, entry),
     ]
-    if getattr(coordinator, "wol_mac", ""):
-        entities.append(ZimaOSWakeButton(coordinator, entry))
     async_add_entities(entities)
 
 
@@ -97,7 +97,6 @@ class ZimaOSWakeButton(ZimaOSDeviceEntity, ButtonEntity):
     _attr_name = "System: Wake (WoL)"
     _attr_icon = "mdi:power-on"
     _attr_entity_category = EntityCategory.CONFIG
-    _attr_extra_state_attributes = {"entity_role": "wake"}
 
     def __init__(self, coordinator: ZimaOSCoordinator, entry: ConfigEntry) -> None:
         super().__init__(coordinator, entry, "wake_button")
@@ -106,6 +105,16 @@ class ZimaOSWakeButton(ZimaOSDeviceEntity, ButtonEntity):
     def available(self) -> bool:
         """Remain available while NAS is powered off so WoL can wake it."""
         return bool(getattr(self.coordinator, "wol_mac", ""))
+
+    @property
+    def extra_state_attributes(self) -> dict[str, object]:
+        return {
+            "entity_role": "wake",
+            "wol_configured": bool(getattr(self.coordinator, "wol_mac", "")),
+            "mac_source": getattr(self.coordinator, "wol_mac_source", "none"),
+            "interface": getattr(self.coordinator, "wol_interface_name", None),
+            "broadcast_address": getattr(self.coordinator, "wol_broadcast", DEFAULT_WOL_BROADCAST),
+        }
 
     async def async_press(self) -> None:
         await self.coordinator.async_wake()

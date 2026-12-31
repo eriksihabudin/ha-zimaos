@@ -1,5 +1,5 @@
 /**
- * ZimaOS Command Center Card & Visual Editor (v2.5.4)
+ * ZimaOS Command Center Card & Visual Editor (v2.6.0)
  * Complete Material Design 3 Expressive (m3.material.io) &
  * Material Web (material-components/material-web) ground-up architecture:
  * - Authentic M3 Neutral Surface Container hierarchy & Expressive color roles
@@ -15,7 +15,7 @@
 const DOMAIN = "zimaos";
 const CARD_TAG = "zimaos-card";
 const EDITOR_TAG = "zimaos-card-editor";
-const CARD_VERSION = "2.5.4";
+const CARD_VERSION = "2.6.0";
 
 const CARD_MODES = {
   full: "cmFull",
@@ -63,6 +63,7 @@ const HEADER_CHIP_DEFS = [
   ["gpu", "hcGpu"],
   ["ups", "hcUps"],
   ["vms", "hcVms"],
+  ["ssh", "hcSsh"],
   ["arch", "hcArch"],
   ["kernel", "hcKernel"],
 ];
@@ -85,6 +86,7 @@ const RESOURCE_CHIP_DEFS = [
   ["gpu", "hcGpu"],
   ["ups", "hcUps"],
   ["vms", "hcVms"],
+  ["ssh", "hcSsh"],
   ["cpu", "hcCpu"],
   ["memory", "hcMemory"],
   ["storage", "hcStorage"],
@@ -326,6 +328,25 @@ const I18N = {
     btnRefresh: "Segarkan Data",
     btnProbe: "Deep API Probe",
     btnWake: "Nyalakan (WoL)",
+    btnWakeHero: "Nyalakan NAS (Wake-on-LAN)",
+    btnWakeShort: "Nyalakan",
+    remoteAccessTitle: "Akses Jarak Jauh (SSH & WoL)",
+    sshAccessLabel: "Akses SSH",
+    sshEnabled: "Aktif",
+    sshDisabled: "Nonaktif",
+    sshCmdLabel: "Perintah SSH",
+    btnCopy: "Salin",
+    webTerminalLabel: "Web Terminal (ttyd)",
+    webTerminalHint: "Buka shell browser di port 7681",
+    webTerminalOffHint: "Aktifkan SSH agar terminal siap",
+    openTerminal: "Buka Terminal",
+    wolTitle: "Wake-on-LAN (WoL)",
+    wolAutoMac: "MAC terdeteksi otomatis",
+    wolManualMac: "MAC manual dikonfigurasi",
+    wolNotConfiguredHint: "Atur MAC di Opsi Integrasi jika tidak terdeteksi otomatis",
+    wolUnsetBadge: "Belum Siap",
+    toastSshEnable: "Mengaktifkan akses SSH ZimaOS...",
+    toastSshDisable: "Menonaktifkan akses SSH ZimaOS...",
     btnReboot: "Reboot NAS",
     btnShutdown: "Matikan NAS",
     confirmRebootTitle: "Konfirmasi Reboot NAS?",
@@ -373,6 +394,7 @@ const I18N = {
     hcGpu: "GPU (%)",
     hcUps: "Baterai UPS",
     hcVms: "VM Aktif",
+    hcSsh: "SSH",
     hcSmb: "Samba Share",
     hcUsb: "Drive USB",
     hcArch: "Arsitektur",
@@ -527,6 +549,25 @@ const I18N = {
     btnRefresh: "Refresh Data",
     btnProbe: "Deep API Probe",
     btnWake: "Wake NAS (WoL)",
+    btnWakeHero: "Wake NAS (Wake-on-LAN)",
+    btnWakeShort: "Wake",
+    remoteAccessTitle: "Remote Access (SSH & WoL)",
+    sshAccessLabel: "SSH Access",
+    sshEnabled: "Enabled",
+    sshDisabled: "Disabled",
+    sshCmdLabel: "SSH Command",
+    btnCopy: "Copy",
+    webTerminalLabel: "Web Terminal (ttyd)",
+    webTerminalHint: "Open browser shell on port 7681",
+    webTerminalOffHint: "Enable SSH to use web terminal",
+    openTerminal: "Open Terminal",
+    wolTitle: "Wake-on-LAN (WoL)",
+    wolAutoMac: "Auto-detected MAC",
+    wolManualMac: "Manual MAC configured",
+    wolNotConfiguredHint: "Set MAC in Integration Options if auto-detection is unavailable",
+    wolUnsetBadge: "Not Set",
+    toastSshEnable: "Enabling ZimaOS SSH access...",
+    toastSshDisable: "Disabling ZimaOS SSH access...",
     btnReboot: "Reboot NAS",
     btnShutdown: "Shutdown NAS",
     confirmRebootTitle: "Confirm NAS Reboot?",
@@ -574,6 +615,7 @@ const I18N = {
     hcGpu: "GPU (%)",
     hcUps: "UPS Battery",
     hcVms: "Active VMs",
+    hcSsh: "SSH",
     hcSmb: "SMB Shares",
     hcUsb: "USB Drives",
     hcArch: "Architecture",
@@ -703,6 +745,15 @@ const PREVIEW_STATES = {
       ups: { name: "APC Back-UPS", online: true, status: "OL", battery_pct: 100, load_pct: 18 },
       vms: [{ name: "HomeAssistant-OS", state: "running", running: true, cpu_cores: 2, memory_mb: 4096 }],
       services: [{ name: "zimaos", state: "active" }, { name: "docker", state: "active" }],
+      ssh_enabled: true,
+      ssh_host: "192.168.1.100",
+      ssh_port: 22,
+      ssh_command: "ssh admin@192.168.1.100",
+      web_terminal_url: "http://192.168.1.100:7681",
+      wol_configured: true,
+      wol_mac_source: "auto_detected",
+      wol_interface: "enp2s0",
+      wol_broadcast: "255.255.255.255",
     },
   },
   systemOnline: {
@@ -857,13 +908,34 @@ const PREVIEW_STATES = {
     state: "on",
     attributes: { entity_role: "usb_auto_mount" },
   },
+  sshSwitch: {
+    entity_id: "switch.zimaos_system_ssh_access",
+    state: "on",
+    attributes: {
+      entity_role: "ssh_access",
+      ssh_port: 22,
+      ssh_host: "192.168.1.100",
+      ssh_command: "ssh admin@192.168.1.100",
+      web_terminal_url: "http://192.168.1.100:7681",
+    },
+  },
   appSwitches: {},
   appUpdates: {},
   volumeSensors: {},
   diskSensors: {},
   raidSensors: {},
   refreshButton: { entity_id: "button.zimaos_debug_refresh_data", state: "unknown", attributes: { entity_role: "refresh" } },
-  wakeButton: { entity_id: "button.zimaos_system_wake_wol", state: "unknown", attributes: { entity_role: "wake" } },
+  wakeButton: {
+    entity_id: "button.zimaos_system_wake_wol",
+    state: "unknown",
+    attributes: {
+      entity_role: "wake",
+      wol_configured: true,
+      mac_source: "auto_detected",
+      interface: "enp2s0",
+      broadcast_address: "255.255.255.255",
+    },
+  },
   rebootButton: { entity_id: "button.zimaos_system_reboot", state: "unknown", attributes: { entity_role: "reboot" } },
   shutdownButton: { entity_id: "button.zimaos_system_shutdown", state: "unknown", attributes: { entity_role: "shutdown" } },
 };
@@ -889,6 +961,16 @@ function _extractHostFromUrl(rawUrl) {
   if (!s) return "";
   const m = s.match(/^https?:\/\/(?:[^@\/\?#]+@)?([^\/\?#]+)/i);
   return m ? m[1] : "";
+}
+
+function _extractHostnameOnly(rawUrl) {
+  const hostPort = _extractHostFromUrl(rawUrl);
+  if (!hostPort) return "";
+  if (hostPort.startsWith("[")) {
+    const end = hostPort.indexOf("]");
+    return end > 0 ? hostPort.slice(1, end) : hostPort;
+  }
+  return hostPort.split(":")[0];
 }
 
 function _moreInfoAttrs(entityObj, title = "") {
@@ -1066,7 +1148,8 @@ function _uiIconSvg(name, cls = "") {
     apps: '<path d="M4 8h4V4H4v4zm6 12h4v-4h-4v4zm-6 0h4v-4H4v4zm0-6h4v-4H4v4zm6 0h4v-4h-4v4zm6-10v4h4V4h-4zm-6 4h4V4h-4v4zm6 6h4v-4h-4v4zm0 6h4v-4h-4v4z" fill="currentColor"/>',
     copy: '<path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12V1zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2zm0 16H8V7h11v14z" fill="currentColor"/>',
     label: '<path d="M17.63 5.84C17.27 5.33 16.67 5 16 5L5 5.01C3.9 5.01 3 5.9 3 7v10c0 1.1.9 1.99 2 1.99L16 19c.67 0 1.27-.33 1.63-.84L22 12l-4.37-6.16z" fill="currentColor"/>',
-    drag: '<path d="M11 18c0 1.1-.9 2-2 2s-2-.9-2-2 .9-2 2-2 2 .9 2 2zm-2-8c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0-6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm6 4c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z" fill="currentColor"/>',
+    drag: '<path d="M11 18c0 1.1-.9 2-2 2s-2-.9-2-2 .9-2 2-2 2 .9 2 2zm-2-8c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0-6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm6 4c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-.9 2-2 2s-2 .9-2 2 .9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0 .9 2-2 2s2-.9 2-2-.9-2-2-2z" fill="currentColor"/>',
+    terminal: '<path d="M4 5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5zm2 0v14h12V5H6zm2.3 3.7 1.4-1.4L14.4 12l-4.7 4.7-1.4-1.4L11.6 12 8.3 8.7zM13 15h4v2h-4v-2z" fill="currentColor"/>',
   };
   return `<svg class="ui-ico ${cls}" viewBox="0 0 24 24" aria-hidden="true">${icons[name] || ""}</svg>`;
 }
@@ -1797,6 +1880,29 @@ const CARD_CSS = `
     display: inline-flex; align-items: center; gap: 7px;
     font-size: 11px; font-weight: 700;
   }
+  .hero-wol-banner {
+    margin-top: 10px;
+    width: 100%;
+    padding: 9px 14px;
+    border: none;
+    border-radius: var(--md-sys-shape-corner-full);
+    background: var(--md-sys-color-surface-container-lowest);
+    color: var(--md-sys-color-primary);
+    display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+    font-size: 12px; font-weight: 800; font-family: inherit;
+    cursor: pointer; position: relative; overflow: hidden;
+    transition:
+      transform 260ms var(--md-sys-motion-spring-fast-spatial),
+      filter 160ms ease;
+  }
+  .hero-wol-banner:hover { filter: brightness(1.04); }
+  .hero-wol-banner:active { transform: scale(0.97); }
+  .ssh-cmd {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 11.5px; font-weight: 600;
+    color: var(--md-sys-color-on-surface);
+    word-break: break-all;
+  }
   .is-clickable {
     cursor: pointer;
     transition:
@@ -2343,6 +2449,7 @@ const CARD_CSS = `
   .mini-btn:hover { background: var(--md-sys-color-primary-container); color: var(--md-sys-color-on-primary-container); }
   .mini-btn:active { border-radius: 10px; transform: scale(0.93); }
   .mini-btn.tonal { background: var(--md-sys-color-primary-container); color: var(--md-sys-color-on-primary-container); }
+  .mini-btn.muted { opacity: 0.72; }
   .mini-btn.update { background: var(--md-sys-color-warning-container); color: var(--md-sys-color-on-warning-container); }
 
   /* Authentic @material/web <md-switch> Anatomy (52x32px) */
@@ -2782,6 +2889,7 @@ class ZimaOSCard extends HTMLElement {
       usbDrives: null,
       smbShares: null,
       usbAutoMount: null,
+      sshSwitch: null,
       appSwitches: {},
       appUpdates: {},
       volumeSensors: {},
@@ -2833,6 +2941,7 @@ class ZimaOSCard extends HTMLElement {
         else if (role === "app_update_entity" && a.app_id) res.appUpdates[a.app_id] = st;
       } else if (dom === "switch") {
         if (role === "usb_auto_mount" || id.endsWith("_usb_auto_mount")) res.usbAutoMount = st;
+        else if (role === "ssh_access" || id.endsWith("_ssh_access")) res.sshSwitch = st;
         else if (role === "app_switch" && a.app_id) res.appSwitches[a.app_id] = st;
       } else if (dom === "button") {
         if (role === "refresh" || id.endsWith("_refresh_data")) res.refreshButton = st;
@@ -3096,6 +3205,15 @@ class ZimaOSCard extends HTMLElement {
     const gpuPct = data.gpuUsage ? _num(data.gpuUsage.state) : null;
     const upsBat = data.upsBattery ? _num(data.upsBattery.state) : null;
     const vmsRun = data.vmsRunning ? _num(data.vmsRunning.state) : null;
+    const sshOn = data.sshSwitch
+      ? this._isSwitchOn(data.sshSwitch)
+      : (typeof infoAttrs.ssh_enabled === "boolean" ? infoAttrs.ssh_enabled : null);
+    const wakeAttrs = (data.wakeButton && data.wakeButton.attributes) || {};
+    const wakeAvailable = Boolean(
+      data.wakeButton
+      && data.wakeButton.state !== "unavailable"
+      && wakeAttrs.wol_configured !== false
+    );
     const downVal = _toMbps(data.netDownload);
     const upVal = _toMbps(data.netUpload);
     const speedUnit = SPEED_UNITS[this._config.speed_unit] ? this._config.speed_unit : "mbps";
@@ -3121,6 +3239,7 @@ class ZimaOSCard extends HTMLElement {
     const gpuMore = _moreInfoAttrs(data.gpuUsage, moreHint);
     const upsMore = _moreInfoAttrs(data.upsBattery, moreHint);
     const vmMore = _moreInfoAttrs(data.vmsRunning, moreHint);
+    const sshMore = _moreInfoAttrs(data.sshSwitch || data.systemInfo, moreHint);
     const isModularHeader = Boolean(this._config.card_mode && this._config.card_mode !== "full");
     const showAppsTab = this._config.show_apps !== false;
 
@@ -3216,6 +3335,12 @@ class ZimaOSCard extends HTMLElement {
         renderedChips.push(
           `<span class="hdr-chip pill-shape${vmMore ? " clickable" : ""}" ${vmMore}>${_uiIconSvg("vm")}<span>VM ${_esc(vmsRun)}</span></span>`
         );
+      } else if (key === "ssh" && sshOn !== null) {
+        const sshTxt = sshOn ? "ON" : "OFF";
+        chipTokens.push(`ssh:${sshTxt}`);
+        renderedChips.push(
+          `<span class="hdr-chip pill-shape${sshMore ? " clickable" : ""}" ${sshMore}>${_uiIconSvg("terminal")}<span>SSH ${sshTxt}</span></span>`
+        );
       } else if (key === "arch" && archStr) {
         const aUp = archStr.toUpperCase();
         chipTokens.push(`arch:${aUp}`);
@@ -3229,7 +3354,7 @@ class ZimaOSCard extends HTMLElement {
     }
 
     const chipsHtml = renderedChips.join("");
-    const fp = `${lang}|${title}|${online}|${showStatus}|${showIcon}|${this._config.card_mode || "full"}|${showAppsTab}|${hasUpdate}|${updEntId}|${chipTokens.join(",")}`;
+    const fp = `${lang}|${title}|${online}|${showStatus}|${showIcon}|${this._config.card_mode || "full"}|${showAppsTab}|${hasUpdate}|${updEntId}|${wakeAvailable}|${chipTokens.join(",")}`;
     this._setSectionHtml("sec-header", "header", fp, () => `
       <div class="hero-card">
         <div class="hero-top">
@@ -3251,6 +3376,12 @@ class ZimaOSCard extends HTMLElement {
             ${_uiIconSvg("update")}
             <span>${_esc(_t(lang, "updateAvailable"))}</span>
           </div>
+        ` : ""}
+        ${!online && wakeAvailable ? `
+          <button type="button" class="hero-wol-banner" data-action="wake">
+            ${_uiIconSvg("bolt")}
+            <span>${_esc(_t(lang, "btnWakeHero"))}</span>
+          </button>
         ` : ""}
       </div>
     `);
@@ -3301,6 +3432,9 @@ class ZimaOSCard extends HTMLElement {
     const gpuPct = data.gpuUsage ? _num(data.gpuUsage.state) : null;
     const upsBat = data.upsBattery ? _num(data.upsBattery.state) : null;
     const vmsRun = data.vmsRunning ? _num(data.vmsRunning.state) : null;
+    const sshOn = data.sshSwitch
+      ? this._isSwitchOn(data.sshSwitch)
+      : (typeof infoAttrs.ssh_enabled === "boolean" ? infoAttrs.ssh_enabled : null);
     const downVal = _toMbps(data.netDownload);
     const upVal = _toMbps(data.netUpload);
     const speedUnit = SPEED_UNITS[this._config.speed_unit] ? this._config.speed_unit : "mbps";
@@ -3339,6 +3473,8 @@ class ZimaOSCard extends HTMLElement {
         pushPill(key, "ups", `UPS: ${Math.round(upsBat)}%`, _moreInfoAttrs(data.upsBattery, moreHint));
       } else if (key === "vms" && vmsRun !== null) {
         pushPill(key, "vm", `${_t(lang, "vmActive")}: ${vmsRun}`, _moreInfoAttrs(data.vmsRunning, moreHint));
+      } else if (key === "ssh" && sshOn !== null) {
+        pushPill(key, "terminal", `SSH: ${sshOn ? "ON" : "OFF"}`, _moreInfoAttrs(data.sshSwitch || data.systemInfo, moreHint));
       } else if (key === "cpu" && cpuPct !== null) {
         pushPill(key, "cpu", `CPU: ${Math.round(cpuPct)}%`, _moreInfoAttrs(data.cpuUsage, moreHint));
       } else if (key === "memory" && memPct !== null) {
@@ -4086,10 +4222,31 @@ class ZimaOSCard extends HTMLElement {
     const ups = infoAttrs.ups;
     const vms = Array.isArray(infoAttrs.vms) ? infoAttrs.vms : [];
     const services = Array.isArray(infoAttrs.services) ? infoAttrs.services : [];
-    const hasWake = Boolean(data.wakeButton);
+    const sshAttrs = (data.sshSwitch && data.sshSwitch.attributes) || {};
+    const sshOn = data.sshSwitch
+      ? this._isSwitchOn(data.sshSwitch)
+      : (typeof infoAttrs.ssh_enabled === "boolean" ? infoAttrs.ssh_enabled : null);
+    const sshPort = _num(sshAttrs.ssh_port ?? infoAttrs.ssh_port, 22);
+    const fallbackHost = _extractHostnameOnly(infoAttrs.base_url);
+    const sshHost = String(sshAttrs.ssh_host || infoAttrs.ssh_host || fallbackHost || "").trim();
+    const sshCommand = String(sshAttrs.ssh_command || infoAttrs.ssh_command || (sshHost ? `ssh ${sshHost}` : "")).trim();
+    const webTerminalUrl = _safeUrl(sshAttrs.web_terminal_url || infoAttrs.web_terminal_url || (sshHost ? `http://${sshHost}:7681` : ""));
+    const wakeAttrs = (data.wakeButton && data.wakeButton.attributes) || {};
+    const hasWake = Boolean(
+      data.wakeButton
+      && data.wakeButton.state !== "unavailable"
+      && wakeAttrs.wol_configured !== false
+    );
+    const wolSource = String(wakeAttrs.mac_source || infoAttrs.wol_mac_source || (hasWake ? "configured" : "none"));
+    const wolIface = String(wakeAttrs.interface || infoAttrs.wol_interface || "").trim();
+    const wolSub = hasWake
+      ? `${wolIface ? `${wolIface} • ` : ""}${_t(lang, wolSource === "auto_detected" ? "wolAutoMac" : "wolManualMac")}`
+      : _t(lang, "wolNotConfiguredHint");
 
     const moreHint = _t(lang, "moreInfoHint");
     const copyHint = _t(lang, "copyHint");
+    const sshMore = _moreInfoAttrs(data.sshSwitch || data.systemInfo, moreHint);
+    const wakeMore = _moreInfoAttrs(data.wakeButton, moreHint);
     const sysMore = _moreInfoAttrs(data.systemInfo, moreHint);
     const verMore = _moreInfoAttrs(data.osUpdateEntity || data.osVersion || data.systemInfo, moreHint);
     const smbMore = _moreInfoAttrs(data.smbShares || data.systemInfo, moreHint);
@@ -4143,7 +4300,7 @@ class ZimaOSCard extends HTMLElement {
             }
           : null);
 
-    const fp = `${lang}|${JSON.stringify(infoAttrs)}|${hasWake}|${this._spinning}|${this._rebootPending}|${this._shutdownPending}`;
+    const fp = `${lang}|${JSON.stringify(infoAttrs)}|${hasWake}|${wolSource}|${wolIface}|${sshOn}|${sshCommand}|${webTerminalUrl}|${this._spinning}|${this._rebootPending}|${this._shutdownPending}`;
     this._setSectionHtml("sec-system", "systemTab", fp, () => `
       <div class="group-section">
         <div class="section-title">
@@ -4216,6 +4373,56 @@ class ZimaOSCard extends HTMLElement {
           </div>
         </div>
       ` : ""}
+
+      <div class="group-section">
+        <div class="section-title"><span>${_esc(_t(lang, "remoteAccessTitle"))}</span></div>
+        <div class="m3-seg-list">
+          ${sshOn !== null ? `
+            <div class="m3-seg-item kv-seg">
+              <div class="kv-seg-left ${sshMore ? "clickable-row" : ""}" ${sshMore}>
+                ${_shapeIconBadgeHtml("squircle_40", _uiIconSvg("terminal"), sshOn ? "primary" : "neutral")}
+                <div>
+                  <strong>${_esc(_t(lang, "sshAccessLabel"))}</strong>
+                  <div class="kv-sub">Port ${sshPort} • ${_esc(_t(lang, sshOn ? "sshEnabled" : "sshDisabled"))}</div>
+                </div>
+              </div>
+              ${data.sshSwitch
+                ? _m3SwitchHtml(sshOn, `data-action="toggle-switch" data-entity="${_esc(data.sshSwitch.entity_id)}" aria-label="${_esc(_t(lang, "sshAccessLabel"))}"`)
+                : _m3SwitchHtml(sshOn, `data-action="toggle-ssh" data-enabled="${sshOn ? "1" : "0"}" aria-label="${_esc(_t(lang, "sshAccessLabel"))}"`)}
+            </div>
+          ` : ""}
+          ${sshCommand ? `
+            <div class="m3-seg-item kv-seg">
+              <div style="min-width:0;flex:1">
+                <div style="font-size:11px;color:var(--md-sys-color-on-surface-variant)">${_esc(_t(lang, "sshCmdLabel"))}</div>
+                <code class="ssh-cmd">${_esc(sshCommand)}</code>
+              </div>
+              <button type="button" class="mini-btn tonal" data-action="copy-text" data-value="${_esc(sshCommand)}" data-label="SSH" title="${_esc(copyHint)}">${_uiIconSvg("copy")} ${_esc(_t(lang, "btnCopy"))}</button>
+            </div>
+          ` : ""}
+          ${webTerminalUrl ? `
+            <div class="m3-seg-item kv-seg">
+              <div style="min-width:0;flex:1">
+                <strong>${_esc(_t(lang, "webTerminalLabel"))}</strong>
+                <div class="kv-sub">${_esc(_t(lang, sshOn === false ? "webTerminalOffHint" : "webTerminalHint"))}</div>
+              </div>
+              <a class="mini-btn tonal ${sshOn === false ? "muted" : ""}" href="${_esc(webTerminalUrl)}" target="_blank" rel="noopener noreferrer">${_esc(_t(lang, "openTerminal"))} ${_uiIconSvg("open")}</a>
+            </div>
+          ` : ""}
+          <div class="m3-seg-item kv-seg">
+            <div class="kv-seg-left ${wakeMore ? "clickable-row" : ""}" ${wakeMore}>
+              ${_shapeIconBadgeHtml("clover4_40", _uiIconSvg("bolt"), hasWake ? "primary" : "neutral")}
+              <div>
+                <strong>${_esc(_t(lang, "wolTitle"))}</strong>
+                <div class="kv-sub">${_esc(wolSub)}</div>
+              </div>
+            </div>
+            ${hasWake
+              ? `<button type="button" class="mini-btn tonal" data-action="wake">${_uiIconSvg("bolt")} ${_esc(_t(lang, "btnWakeShort"))}</button>`
+              : `<span class="badge">${_esc(_t(lang, "wolUnsetBadge"))}</span>`}
+          </div>
+        </div>
+      </div>
 
       <div class="group-section">
         <div class="section-title"><span>${_esc(_t(lang, "powerDiagTitle"))}</span></div>
@@ -4436,7 +4643,25 @@ class ZimaOSCard extends HTMLElement {
       const nextTarget = curState && curState.state === "on" ? "off" : "on";
       this._optimistic.set(entityId, { target: nextTarget, ts: Date.now() });
       this._renderStorageTab(data);
+      this._renderSystemTab(data);
+      this._renderHeader(data);
+      this._renderResources(data);
+      this._renderChipsCard(data);
       this._callService("switch", "toggle", { entity_id: entityId });
+      if (data.sshSwitch && entityId === data.sshSwitch.entity_id) {
+        this._showToast(_t(lang, nextTarget === "on" ? "toastSshEnable" : "toastSshDisable"));
+      }
+      return;
+    }
+
+    if (action === "toggle-ssh") {
+      const wasOn = target.dataset.enabled === "1";
+      const nextEnabled = !wasOn;
+      const eid = this._entryId();
+      const payload = { enabled: nextEnabled };
+      if (eid && eid !== "preview") payload.entry_id = eid;
+      this._callService(DOMAIN, "set_ssh", payload);
+      this._showToast(_t(lang, nextEnabled ? "toastSshEnable" : "toastSshDisable"));
       return;
     }
 

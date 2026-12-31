@@ -14,6 +14,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .api import ZimaOSClient
 from .const import (
+    CONF_DETECTED_MAC,
     CONF_HOST,
     CONF_PASSWORD,
     CONF_PORT,
@@ -28,6 +29,7 @@ from .const import (
     SERVICE_DEEP_PROBE,
     SERVICE_REBOOT,
     SERVICE_RESTART_APP,
+    SERVICE_SET_SSH,
     SERVICE_SHUTDOWN,
     SERVICE_START_APP,
     SERVICE_STOP_APP,
@@ -52,6 +54,7 @@ _SERVICE_NAMES = (
     SERVICE_SHUTDOWN,
     SERVICE_DEEP_PROBE,
     SERVICE_WAKE,
+    SERVICE_SET_SSH,
 )
 
 
@@ -107,6 +110,10 @@ async def _async_register_services(hass: HomeAssistant) -> None:
         except ValueError as err:
             raise HomeAssistantError(str(err)) from err
 
+    async def handle_set_ssh(call: ServiceCall) -> None:
+        coord = _pick_coordinator(hass, call.data.get("entry_id"))
+        await coord.async_set_ssh(bool(call.data["enabled"]))
+
     app_schema = vol.Schema(
         {
             vol.Optional("entry_id"): cv.string,
@@ -121,6 +128,12 @@ async def _async_register_services(hass: HomeAssistant) -> None:
             vol.Optional("broadcast_address"): cv.string,
         }
     )
+    ssh_schema = vol.Schema(
+        {
+            vol.Optional("entry_id"): cv.string,
+            vol.Required("enabled"): cv.boolean,
+        }
+    )
 
     hass.services.async_register(DOMAIN, SERVICE_START_APP, handle_start_app, schema=app_schema)
     hass.services.async_register(DOMAIN, SERVICE_STOP_APP, handle_stop_app, schema=app_schema)
@@ -130,6 +143,7 @@ async def _async_register_services(hass: HomeAssistant) -> None:
     hass.services.async_register(DOMAIN, SERVICE_SHUTDOWN, handle_shutdown, schema=entry_schema)
     hass.services.async_register(DOMAIN, SERVICE_DEEP_PROBE, handle_deep_probe, schema=entry_schema)
     hass.services.async_register(DOMAIN, SERVICE_WAKE, handle_wake, schema=wake_schema)
+    hass.services.async_register(DOMAIN, SERVICE_SET_SSH, handle_set_ssh, schema=ssh_schema)
 
 
 async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
@@ -170,6 +184,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 dev_reg.async_update_device(device.id, name=clean_title)
         except Exception:  # pragma: no cover - defensive across HA versions
             pass
+
+    if coordinator._detected_mac and entry.data.get(CONF_DETECTED_MAC) != coordinator._detected_mac:
+        hass.config_entries.async_update_entry(
+            entry,
+            data={**entry.data, CONF_DETECTED_MAC: coordinator._detected_mac},
+        )
 
     entry.runtime_data = coordinator
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))

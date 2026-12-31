@@ -9,6 +9,7 @@ import re
 import socket
 import time
 from typing import Any
+from urllib.parse import urlsplit
 
 from homeassistant.components import persistent_notification
 from homeassistant.config_entries import ConfigEntry
@@ -24,12 +25,17 @@ from .api import (
     redact_sensitive,
 )
 from .const import (
+    CONF_DETECTED_MAC,
     CONF_HOST,
     CONF_MAC_ADDRESS,
     CONF_SCAN_INTERVAL,
+    CONF_USERNAME,
     CONF_WOL_BROADCAST,
     DEFAULT_MODEL,
     DEFAULT_SCAN_INTERVAL,
+    DEFAULT_SSH_PORT,
+    DEFAULT_USERNAME,
+    DEFAULT_WEB_TERMINAL_PORT,
     DEFAULT_WOL_BROADCAST,
     DOMAIN,
     SLOW_POLL_CYCLES,
@@ -72,6 +78,111 @@ def normalize_mac(raw_mac: str) -> str:
         raise ValueError(f"Invalid MAC address: {raw_mac}")
     upper = hex_digits.upper()
     return ":".join(upper[i : i + 2] for i in range(0, 12, 2))
+
+
+def extract_clean_host(raw_host: str) -> str:
+    """Return bare hostname or IP without scheme, path, or port."""
+    text = str(raw_host or "").strip()
+    if not text:
+        return ""
+    candidate = text if text.startswith(("http://", "https://")) else f"http://{text}"
+    parsed = urlsplit(candidate)
+    host = (parsed.hostname or "").strip()
+    if host:
+        return host
+    return text.split("/")[0].strip()
+
+
+def extract_primary_mac(
+    raw_interfaces: Any,
+    host_ip: str = "",
+    active_ifaces: list[str] | None = None,
+) -> tuple[str, str]:
+    """Select the best physical NIC MAC and name from /v2/zimaos/network/interfaces."""
+    if not isinstance(raw_interfaces, list):
+        return "", ""
+    target_host = extract_clean_host(host_ip).lower()
+    active_set = {str(name or "").strip().lower() for name in (active_ifaces or []) if name}
+
+    best_score = -1
+    best_mac = ""
+    best_name = ""
+
+    for item in raw_interfaces:
+        if not isinstance(item, dict):
+            continue
+        name = str(item.get("name") or "").strip()
+        if not name:
+            continue
+        low_name = name.lower()
+        if low_name.startswith(_VIRTUAL_IFACE_PREFIXES):
+            continue
+        conn_type = str(item.get("connect_type") or "").strip().lower()
+        if "virtual" in conn_type or "remote" in conn_type:
+            continue
+        try:
+            mac = normalize_mac(str(item.get("mac") or ""))
+        except ValueError:
+            continue
+        if not mac or mac in ("00:00:00:00:00:00", "FF:FF:FF:FF:FF:FF"):
+            continue
+        # Skip multicast MAC addresses (least-significant bit of first octet is 1)
+        if int(mac[:2], 16) & 1:
+            continue
+
+        raw_ip = item.get("ip")
+        ip_list: list[str] = []
+        if isinstance(raw_ip, str) and raw_ip.strip():
+            ip_list = [part.split("/", 1)[0].strip() for part in raw_ip.split(",") if part.strip()]
+        elif isinstance(raw_ip, list):
+            ip_list = [str(part).split("/", 1)[0].strip() for part in raw_ip if str(part).strip()]
+
+        score = 0
+        if target_host and any(ip.lower() == target_host for ip in ip_list):
+            score += 100
+        if low_name in active_set:
+            score += 40
+        if any(re.fullmatch(r"\d{1,3}(?:\.\d{1,3}){3}", ip) for ip in ip_list):
+            score += 25
+        if low_name.startswith(("eth", "en")):
+            score += 15
+        if _to_int(item.get("negotiated_speed"), 0) > 0:
+            score += 5
+
+        if score > best_score:
+            best_score = score
+            best_mac = mac
+            best_name = name
+
+    return best_mac, best_name
+
+
+def normalize_ssh_status(raw: Any) -> bool | None:
+    """Parse ZimaOS /v2/zimaos/ssh payload across bool, string, int, or dict formats."""
+    if raw is None:
+        return None
+    if isinstance(raw, bool):
+        return raw
+    if isinstance(raw, (int, float)):
+        if raw == 1:
+            return True
+        if raw == 0:
+            return False
+        return None
+    if isinstance(raw, str):
+        low = raw.strip().lower()
+        if low in ("enable", "enabled", "on", "active", "running", "true", "1"):
+            return True
+        if low in ("disable", "disabled", "off", "inactive", "stopped", "false", "0"):
+            return False
+        return None
+    if isinstance(raw, dict):
+        for key in ("status", "state", "enabled", "enable", "ssh", "open", "value", "data"):
+            if key in raw:
+                parsed = normalize_ssh_status(raw.get(key))
+                if parsed is not None:
+                    return parsed
+    return None
 
 
 def send_wol_magic_packet(
@@ -1199,10 +1310,14 @@ class ZimaOSCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._prev_net_counters: dict[str, tuple[float, int, int]] = {}
         self._prev_cpu_power: tuple[float, float] | None = None
         self._last_cpu_power_watts: float | None = None
+        self._detected_iface: str = ""
+        try:
+            self._detected_mac: str = normalize_mac(str(entry.data.get(CONF_DETECTED_MAC) or ""))
+        except ValueError:
+            self._detected_mac = ""
 
     @property
-    def wol_mac(self) -> str:
-        """Return normalized configured MAC address for Wake-on-LAN, if any."""
+    def _manual_wol_mac(self) -> str:
         raw = (
             self.entry.options.get(CONF_MAC_ADDRESS)
             or self.entry.data.get(CONF_MAC_ADDRESS)
@@ -1212,6 +1327,38 @@ class ZimaOSCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return normalize_mac(str(raw))
         except ValueError:
             return ""
+
+    @property
+    def wol_mac_source(self) -> str:
+        """Return source of the Wake-on-LAN MAC: configured, auto_detected, or none."""
+        if self._manual_wol_mac:
+            return "configured"
+        if self._detected_mac:
+            return "auto_detected"
+        try:
+            if normalize_mac(str(self.entry.data.get(CONF_DETECTED_MAC) or "")):
+                return "auto_detected"
+        except ValueError:
+            pass
+        return "none"
+
+    @property
+    def wol_mac(self) -> str:
+        """Return normalized Wake-on-LAN MAC address (manual override or auto-detected)."""
+        manual = self._manual_wol_mac
+        if manual:
+            return manual
+        if self._detected_mac:
+            return self._detected_mac
+        try:
+            return normalize_mac(str(self.entry.data.get(CONF_DETECTED_MAC) or ""))
+        except ValueError:
+            return ""
+
+    @property
+    def wol_interface_name(self) -> str | None:
+        """Return physical NIC name associated with auto-detected WoL MAC."""
+        return self._detected_iface or None
 
     @property
     def wol_broadcast(self) -> str:
@@ -1255,6 +1402,8 @@ class ZimaOSCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     vms_raw,
                     smb_raw,
                     health_services,
+                    net_interfaces,
+                    ssh_raw,
                 ) = await asyncio.gather(
                     self.client.get_hardware_info(),
                     self.client.get_version_info(),
@@ -1265,6 +1414,8 @@ class ZimaOSCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     self.client.get_vms(),
                     self.client.get_smb_info(),
                     self.client.get_health_services(),
+                    self.client.get_network_interfaces(),
+                    self.client.get_ssh_status(),
                 )
                 self._slow_cache = {
                     "hardware": hardware,
@@ -1276,6 +1427,8 @@ class ZimaOSCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     "vms_raw": vms_raw,
                     "smb_raw": smb_raw,
                     "health_services": health_services,
+                    "net_interfaces": net_interfaces,
+                    "ssh_raw": ssh_raw,
                 }
         except ZimaOSAuthError as err:
             raise ConfigEntryAuthFailed(str(err)) from err
@@ -1415,6 +1568,29 @@ class ZimaOSCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         disk_temps = [d["temperature"] for d in disks if d.get("temperature") is not None]
         disk_max_temp = max(disk_temps) if disk_temps else None
 
+        detected_mac, detected_iface = extract_primary_mac(
+            slow.get("net_interfaces"),
+            host_ip=str(self.entry.data.get(CONF_HOST) or self.client.display_host or ""),
+            active_ifaces=[str(i.get("name") or "") for i in active_ifaces],
+        )
+        if detected_mac:
+            self._detected_mac = detected_mac
+            self._detected_iface = detected_iface
+
+        ssh_enabled = normalize_ssh_status(slow.get("ssh_raw"))
+        ssh_host = extract_clean_host(
+            str(self.entry.data.get(CONF_HOST) or self.client.display_host or "")
+        )
+        ssh_user = str(self.entry.data.get(CONF_USERNAME) or DEFAULT_USERNAME).strip()
+        ssh_command = (
+            f"ssh {ssh_user}@{ssh_host}"
+            if (ssh_user and ssh_host)
+            else (f"ssh {ssh_host}" if ssh_host else "")
+        )
+        web_terminal_url = (
+            f"http://{ssh_host}:{DEFAULT_WEB_TERMINAL_PORT}" if ssh_host else ""
+        )
+
         return {
             "online": True,
             "base_url": self.client.base_url or f"http://{self.entry.data.get(CONF_HOST, self.client.display_host)}",
@@ -1463,6 +1639,20 @@ class ZimaOSCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "vms_running": sum(1 for v in vms if v["running"]),
             "smb": smb,
             "health_services": slow.get("health_services"),
+            "ssh": {
+                "enabled": ssh_enabled,
+                "port": DEFAULT_SSH_PORT,
+                "host": ssh_host,
+                "ssh_user": ssh_user,
+                "ssh_command": ssh_command,
+                "web_terminal_url": web_terminal_url,
+            },
+            "wol": {
+                "configured": bool(self.wol_mac),
+                "mac_source": self.wol_mac_source,
+                "interface": self.wol_interface_name,
+                "broadcast_address": self.wol_broadcast,
+            },
         }
 
     # ------------------------------------------------------------------
@@ -1494,6 +1684,11 @@ class ZimaOSCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     async def async_set_usb_auto_mount(self, enabled: bool) -> None:
         await self.client.set_usb_auto_mount(enabled)
+        await self.async_request_refresh()
+
+    async def async_set_ssh(self, enabled: bool) -> None:
+        await self.client.set_ssh_status(enabled)
+        self.invalidate_slow_cache()
         await self.async_request_refresh()
 
     async def async_reboot(self) -> None:

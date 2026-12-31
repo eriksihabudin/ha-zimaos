@@ -7,12 +7,13 @@ from homeassistant.components.diagnostics import async_redact_data
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
-from .const import CONF_MAC_ADDRESS, CONF_PASSWORD, CONF_USERNAME
+from .const import CONF_DETECTED_MAC, CONF_MAC_ADDRESS, CONF_PASSWORD, CONF_USERNAME
 
 TO_REDACT = {
     CONF_PASSWORD,
     CONF_USERNAME,
     CONF_MAC_ADDRESS,
+    CONF_DETECTED_MAC,
     "password",
     "token",
     "access_token",
@@ -27,6 +28,10 @@ TO_REDACT = {
     "machine_id",
     "hash",
     "mac",
+    "mac_address",
+    "detected_mac",
+    "ssh_user",
+    "ssh_command",
 }
 
 
@@ -38,6 +43,6 @@ async def async_get_config_entry_diagnostics(
     data = coordinator.data if coordinator else {}
     return {
         "entry": async_redact_data(dict(entry.data), TO_REDACT),
-        "options": dict(entry.options),
+        "options": async_redact_data(dict(entry.options), TO_REDACT),
         "zimaos_data": async_redact_data(data, TO_REDACT),
     }

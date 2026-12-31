@@ -2,6 +2,28 @@
 
 Semua perubahan penting pada integrasi **ZimaOS** dan custom card **ZimaOS Command Center** didokumentasikan di berkas ini.
 
+## v2.6.0 — Zero-Config Wake-on-LAN (Auto-MAC & Offline Hero) & Native ZimaOS SSH Control
+
+### Pembaruan Utama (`v2.6.0`)
+
+#### Zero-Config Wake-on-LAN (`api.py`, `coordinator.py`, `__init__.py`, `button.py`, `config_flow.py`)
+- **Deteksi Otomatis MAC Address NIC Fisik (`/v2/zimaos/network/interfaces`):** Menambahkan `get_network_interfaces()` dan helper `extract_primary_mac()` yang memilih NIC fisik paling sesuai (memprioritaskan IP host yang dikonfigurasi, mengabaikan `lo`, `docker*`, `veth*`, `zt*`/remote virtual, multicast, dan MAC nol).
+- **Persistensi MAC Tanpa Loop Reload:** `CONF_DETECTED_MAC` otomatis disimpan ke `entry.data` saat setup / `async_setup_entry` (sebelum listener reload didaftarkan) sehingga Wake-on-LAN tetap berfungsi bahkan setelah Home Assistant restart saat NAS dalam kondisi mati. Override manual melalui `mac_address` tetap diprioritaskan.
+- **Entitas `System: Wake (WoL)` Selalu Hadir:** `ZimaOSWakeButton` kini selalu didaftarkan dan otomatis aktif begitu MAC terdeteksi atau diisi manual, lengkap dengan atribut `wol_configured`, `mac_source` (`configured`/`auto_detected`/`none`), `interface`, dan `broadcast_address`.
+
+#### Native ZimaOS SSH Control & Diagnostik (`api.py`, `coordinator.py`, `switch.py`, `__init__.py`, `services.yaml`, `diagnostics.py`)
+- **API SSH Resmi ZimaOS (`/v2/zimaos/ssh`):** Menambahkan `get_ssh_status()` dan `set_ssh_status(enabled)` (`PUT /v2/zimaos/ssh?status=enable|disable` dengan fallback JSON body pada HTTP `400`/`422`), plus normalisasi status lintas format string/bool/int/dict (`normalize_ssh_status()`).
+- **Switch `System: SSH Access` & Service `zimaos.set_ssh`:** Entitas dinamis `ZimaOSSshSwitch` (`EntityCategory.CONFIG`) otomatis muncul bila endpoint SSH didukung host, beserta service `zimaos.set_ssh` (`enabled: bool`).
+- **Redaksi Privasi Diperluas:** Menambahkan `/v2/zimaos/network/interfaces` dan `/v2/zimaos/ssh` ke `deep_probe()` serta menyamarkan `mac_address`, `detected_mac` (di `entry` & `options`), `ssh_user`, dan `ssh_command` di `api.py` & `diagnostics.py`.
+
+#### Custom Card: Remote Access (SSH & WoL), Offline Hero CTA & Chip `ssh` (`zimaos-card.js`)
+- **Tombol Wake-on-LAN di Offline Hero Banner:** Saat NAS offline dan WoL siap, `.hero-wol-banner` (**Nyalakan NAS (Wake-on-LAN)**) langsung tampil penuh di dalam kartu hero.
+- **Bagian Akses Jarak Jauh (SSH & WoL) di Tab Sistem:** Menampilkan switch M3 **Akses SSH** (optimistic UI + toast), perintah SSH monospace (`ssh <user>@<host>`) dengan tombol **Salin**, tautan **Web Terminal (ttyd)** (`http://<host>:7681`), serta status & tombol **Nyalakan** Wake-on-LAN.
+- **Chip `ssh` Opsional:** Tersedia pada daftar `header_items` dan `resource_chips` di Visual Card Editor (`Indonesia` & `English`).
+
+#### Dokumentasi, Versi, Screenshot & Pengujian (`2.6.0`)
+- Memperbarui versi ke `2.6.0` ([`const.py`](custom_components/zimaos/const.py), [`manifest.json`](custom_components/zimaos/manifest.json), [`zimaos-card.js`](custom_components/zimaos/frontend/zimaos-card.js)), terjemahan `strings.json` / `en.json` / `id.json`, [`README.md`](README.md), screenshot [`card-system.png`](docs/images/card-system.png) & [`card-light-editor.png`](docs/images/card-light-editor.png), serta pengujian unit Python & JS baru di [`tests/test_api.py`](tests/test_api.py), [`tests/test_coordinator.py`](tests/test_coordinator.py), [`tests/test_entities.py`](tests/test_entities.py), dan [`tests/test_card_js.mjs`](tests/test_card_js.mjs).
+
 ## v2.5.4 — Satuan `Mb/s` Native pada Entitas Network: Download & Upload Home Assistant
 
 ### Pembaruan Utama (`v2.5.4`)
